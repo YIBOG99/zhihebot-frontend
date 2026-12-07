@@ -351,7 +351,6 @@
 .storefront-shell .clause-block {
   background: linear-gradient(140deg, #182237, #14192b 65%, #1b172c);
 }
-.storefront-shell .product-media + .order-flow-panel { margin-top: 1rem; }
 @media (max-width: 639px) {
   .storefront-shell .store-header > div:first-child { height: 3.9rem; }
   .storefront-shell .quantum-home .quantum-hero > div.relative { padding-block: 2.75rem 2rem; }

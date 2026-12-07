@@ -1,5 +1,5 @@
 import { Link, useParams } from '@tanstack/react-router';
-import { ChevronRight, ShoppingCart, ShieldCheck, Clock, Zap, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
+import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
 import { useProduct, useCategories, useProducts, useProductVariants, useStoreMetrics } from '@/lib/queries';
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
@@ -52,28 +52,17 @@ export function ProductDetailPage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
           {/* Left: cover */}
-          <div className="reveal-left">
+          <div className="min-w-0">
             <div className="product-media">
-              <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full" />
-            </div>
-            <OrderFlowPanel />
-            {/* Trust strip */}
-            <div className="mt-4 grid grid-cols-3 gap-3">
-              {[
-                { icon: ShieldCheck, label: '正规渠道凭证' },
-                { icon: Zap, label: '核账后自动发卡' },
-                { icon: Clock, label: '全程时间线留痕' },
-              ].map(({ icon: Icon, label }) => (
-                <div key={label} className="flex flex-col items-center gap-1.5 rounded-lg border border-border bg-card p-3 text-center">
-                  <Icon size={16} className="text-primary" />
-                  <span className="text-[11px] text-muted-foreground leading-tight">{label}</span>
-                </div>
-              ))}
+              <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
+                onError={(event) => {
+                  const image = event.currentTarget;
+                  if (image.getAttribute('src') !== PRODUCT_PLACEHOLDER) image.src = PRODUCT_PLACEHOLDER;
+                }} />
             </div>
           </div>
 
-          {/* Right: info + CTA */}
-          <div className="reveal-right">
+          <div className="min-w-0">
             {product.badge && (
               <span className="mb-3 inline-block rounded-full bg-surface-3 px-3 py-1 text-xs text-muted-foreground">{product.badge}</span>
             )}
@@ -144,6 +133,8 @@ export function ProductDetailPage() {
           </div>
         </div>
 
+        <OrderFlowPanel />
+
         {/* Related products */}
         {category && (
           <section className="mt-16 border-t border-border pt-10">
@@ -181,9 +172,7 @@ function OrderFlowPanel() {
       <div className="order-flow-orbit" aria-hidden="true" />
       <div className="relative z-10">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div><div className="order-flow-kicker mb-1 text-[10px] font-bold uppercase tracking-[.24em]">ZHIHE // ORDER PROTOCOL</div>
-          <h2 className="text-base font-bold text-foreground sm:text-lg">下单流程 <span className="text-primary">·</span> 简单四步</h2></div>
-          <span className="order-flow-live inline-flex items-center gap-2 rounded-full border border-primary/25 px-2.5 py-1 text-[10px] text-primary"><span className="order-flow-live-dot" /> 流程指引</span>
+          <h2 className="text-base font-bold text-foreground sm:text-lg">下单流程</h2>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
           {steps.map(({ icon: Icon, number, title, detail }, index) => (
