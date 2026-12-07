@@ -63,9 +63,9 @@ export function HomePage() {
               海外 AI 订阅正规渠道
             </div>
             <h1 className="mt-5 max-w-4xl text-[clamp(2rem,8.8vw,2.75rem)] font-black leading-[1.08] tracking-[-0.045em] text-foreground sm:text-6xl lg:text-[76px]">
-              <GlitchLine text="把数字好物，" />
+              <GlitchLine text="主流 AI 会员权益" />
               <br />
-              <GlitchLine text="简单选、安心用。" gradient />
+              <GlitchLine text="自助充值·秒级到账" gradient />
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg">
               浏览 AI 订阅与数字权益，查看价格、库存和交付说明。付款后可随时查单。
