@@ -10,9 +10,22 @@ export function ZpayDiagnosticCard() {
       const {data}=await supabase.auth.getSession();
       if(!data.session) throw new Error('请重新登录管理员账号');
       const response=await fetch('/api/zpay/admin/check',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store'});
-      if(response.status===403) throw new Error('管理员权限校验失败，请重新登录');
-      if(!response.ok) throw new Error('检测接口暂不可用，请确认最新部署已生效');
-      const r=await response.json();
+      const r=await response.json().catch(()=>null);
+      if(!response.ok){
+        const errors:Record<string,string>={
+          AUTH_REQUIRED:'未收到管理员登录凭证',
+          SESSION_REJECTED:'登录会话未通过服务端验证，请重新登录',
+          AUTH_SERVICE_ERROR:'Supabase 身份验证服务返回异常',
+          ROLE_SERVICE_ERROR:'Supabase 管理员角色查询接口异常',
+          AUTH_SERVICE_UNREACHABLE:'Worker 无法连接 Supabase 身份验证或角色服务',
+          ROLE_DENIED:'服务端确认当前账号无管理员权限',
+          ORIGIN_REJECTED:'请求来源校验未通过',
+          FORBIDDEN:'旧版服务端拒绝请求，请核对部署版本'
+        };
+        const code=typeof r?.error==='string'?r.error:'HTTP_'+response.status;
+        throw new Error((errors[code]||'检测接口暂不可用')+'（'+code+'）');
+      }
+      if(!r||typeof r.ok!=='boolean') throw new Error('检测接口响应格式异常');
       const reasons:Record<string,string>={KEY_NOT_CONFIGURED:'Worker 未读取到商户密钥',GATEWAY_REJECTED:'ZPAY 未确认商户鉴权，请检查商户配置',GATEWAY_UNREACHABLE:'ZPAY 网关暂不可访问或响应异常'};
       setResult({ok:r.ok===true,message:r.ok===true?'商户鉴权成功，余额查询接口正常。尚未验证各渠道下单。':reasons[String(r.reason)]||'检测失败'});
     }catch(e){setResult({ok:false,message:e instanceof Error?e.message:'检测失败'});}
