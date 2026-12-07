@@ -20,10 +20,16 @@ test('merchant query no secret returned',async()=>{
   assert.equal(url.origin,'https://zpayz.cn');
   assert.equal(url.searchParams.get('act'),'balance');
   assert.equal(url.searchParams.get('pid'),PID);
-  assert.equal(opts.redirect,'error');
+  assert.equal(opts.redirect,'manual');
   return Response.json({code:1,balance:'4.33',key:'fixture-key'});
  });
  assert.deepEqual(r,{ok:true});
  assert.deepEqual(await checkMerchant(''),{ok:false,reason:'KEY_NOT_CONFIGURED'});
  assert.deepEqual(await checkMerchant('fixture-key',async()=>Response.json({code:0,msg:'private'})),{ok:false,reason:'GATEWAY_REJECTED'});
+});
+
+test('safe gateway error classification',async()=>{
+ for(const [status,expected] of [[302,'GATEWAY_REDIRECT'],[403,'GATEWAY_HTTP_403'],[503,'GATEWAY_HTTP_503']]) assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('private',{status})),{ok:false,reason:expected});
+ assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('<html>blocked</html>')),{ok:false,reason:'GATEWAY_INVALID_RESPONSE'});
+ assert.deepEqual(await checkMerchant('fixture-key',async()=>{throw Error('private fixture-key')}),{ok:false,reason:'GATEWAY_NETWORK_ERROR'});
 });
