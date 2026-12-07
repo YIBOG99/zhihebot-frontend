@@ -7,7 +7,7 @@ const endpoints = {
   '/api/zpay/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 15, method: 'POST' },
 };
 
-export async function storefrontPublic(request, context, origin, publishableKey) {
+export async function storefrontPublic(request, context, origin, publishableKey, readJson) {
   const url = new URL(request.url);
   const route = endpoints[url.pathname];
   if (!Object.hasOwn(endpoints, url.pathname)) return new Response(null, { status: 404 });
@@ -19,15 +19,13 @@ export async function storefrontPublic(request, context, origin, publishableKey)
   if (cached) return cached;
 
   try {
-    const upstream = await fetch(origin + '/rest/v1/' + route.path, {
+    const upstream = await readJson(origin + '/rest/v1/' + route.path, {
       method: route.method ?? 'GET',
       headers: { apikey: publishableKey, ...(route.method ? { 'Content-Type': 'application/json' } : {}) },
       body: route.method ? '{}' : undefined,
-      redirect: 'error',
-      signal: AbortSignal.timeout(4500),
     });
     if (!upstream.ok) throw new Error('Public store read failed');
-    const response = Response.json(await upstream.json(), { headers: {
+    const response = Response.json(upstream.data, { headers: {
       'Cache-Control': 'public, max-age=' + route.ttl,
       'X-Content-Type-Options': 'nosniff',
     } });
