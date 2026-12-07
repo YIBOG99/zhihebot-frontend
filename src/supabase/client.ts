@@ -8,6 +8,7 @@ export type StoreMetrics = {
   display_sales_base: number;
   completed_orders: number;
   product_sales: Record<string, number>;
+  product_group_titles?: Record<string, string[]>;
 };
 
 type StoreDatabase = Database & {

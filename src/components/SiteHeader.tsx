@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Menu, X, User, LogOut, LayoutDashboard, Search } from 'lucide-react';
 import { useCategories } from '@/lib/queries';
@@ -16,6 +16,13 @@ const NAV_LINKS = [
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 24);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
   const { data: categories = [] } = useCategories();
   const { user } = useAuthSession();
   const name = user ? accountDisplayName(user) : '';
@@ -28,7 +35,7 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 store-header">
+    <header className="sticky top-0 z-50 store-header" data-scrolled={scrolled}>
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
           <BrandLogo size={42} rounded="full" className="store-brand-mark" />

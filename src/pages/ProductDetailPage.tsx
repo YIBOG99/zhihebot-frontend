@@ -1,3 +1,4 @@
+import { productFamilyTitle } from '@/lib/product-family';
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
 import { useProduct, useCategories, useProducts, useProductVariants, useStoreMetrics } from '@/lib/queries';
@@ -28,6 +29,10 @@ export function ProductDetailPage() {
     </div>
   );
 
+  const groupTitles = metrics?.product_group_titles?.[groupId ?? ''];
+  const title = productFamilyTitle(product.title, groupTitles ?? variants.slice()
+    .sort((left, right) => Number(right.id === groupId) - Number(left.id === groupId))
+    .map((variant) => variant.title));
   const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
 
   const category = categories.find((c) => c.slug === product.category_slug);
@@ -45,7 +50,7 @@ export function ProductDetailPage() {
             <Link to="/category/$slug" params={{ slug: category.slug }} className="hover:text-foreground transition-colors">{category.name}</Link>
             <ChevronRight size={12} />
           </>)}
-          <span className="text-foreground truncate max-w-[200px]">{product.title}</span>
+          <span className="text-foreground truncate max-w-[200px]">{title}</span>
         </div>
       </div>
 
@@ -66,7 +71,8 @@ export function ProductDetailPage() {
             {product.badge && (
               <span className="mb-3 inline-block rounded-full bg-surface-3 px-3 py-1 text-xs text-muted-foreground">{product.badge}</span>
             )}
-            <h1 className="text-2xl sm:text-3xl font-bold leading-tight text-foreground">{product.title}</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold leading-tight text-foreground">{title}</h1>
+            {title !== product.title && <p className="mt-2 text-xs text-muted-foreground">当前规格 · {product.title}</p>}
             {product.subtitle && <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{product.subtitle}</p>}
 
             {/* Price box */}
