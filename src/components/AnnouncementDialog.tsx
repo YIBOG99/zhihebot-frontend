@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useSiteSettings } from '@/lib/queries';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ChannelQrOverlay } from '@/components/ChannelQrOverlay';
+import { announcementContacts } from '@/lib/announcement-contacts';
 import { isSnoozed, setSnooze } from '@/lib/announcement-snooze';
 import { getQQShareUrl, getWebUrl, isMobileDevice, launchChannel } from '@/lib/channel-launch';
 import type { AnnouncementConfig, AnnouncementLink, LinkAction } from '@/lib/types';
@@ -39,6 +40,7 @@ function LinkButton({ link, onQr }: { link: AnnouncementLink; onQr: (l: Announce
   const Icon = iconOf(link);
   const action = link.action ?? 'url';
   const share = action === 'qq_group' ? getQQShareUrl(link.url) : null;
+  const waiting = (action === 'wechat' || action === 'qq_group') && !share && !link.account_id?.trim() && !link.qr_url?.trim();
   const label = (
     <>
       <span className="announcement-tile"><Icon size={19} /></span>
@@ -46,7 +48,7 @@ function LinkButton({ link, onQr }: { link: AnnouncementLink; onQr: (l: Announce
         <span className="block break-words text-sm font-semibold text-foreground">{link.label}</span>
         {link.description && <span className="mt-1 block break-words text-xs leading-relaxed text-muted-foreground">{link.description}</span>}
       </span>
-      <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
+      {waiting ? <span className="shrink-0 text-xs text-muted-foreground">待配置</span> : <ChevronRight size={16} className="shrink-0 text-muted-foreground" />}
     </>
   );
   const showExtraQr = Boolean(link.qr_url && (share || (action === 'qq_group' && link.join_key) || action === 'url' || action === 'tel' || action === 'mailto'));
@@ -54,7 +56,7 @@ function LinkButton({ link, onQr }: { link: AnnouncementLink; onQr: (l: Announce
     <div className="announcement-channel">
       {share ? <a href={share} target={isMobileDevice() ? '_self' : '_blank'} rel="noopener noreferrer"
         className="announcement-channel-action">{label}</a>
-        : <button type="button" className="announcement-channel-action" onClick={() => {
+        : <button type="button" disabled={waiting} className="announcement-channel-action disabled:cursor-default" onClick={() => {
           const result = launchChannel(link);
           if (result.notice) toast(result.notice, { duration: 2400 });
           if (!result.handled && (link.qr_url || link.account_id)) onQr(link);
@@ -121,7 +123,7 @@ function HomeAnnouncement() {
 
   if (!announcement) return null;
   const cfg = withDefaults(announcement, brandName);
-  const links = (cfg.links ?? []).filter((l) => l.label.trim());
+  const links = announcementContacts(cfg.links).filter((l) => l.label.trim());
   const official = cfg.official_url ?? 'zhihebot.shop';
   const logo = getWebUrl(cfg.logo_url);
 
@@ -163,9 +165,10 @@ function HomeAnnouncement() {
                   </div>}
                 </div>
               )}
-              {links.length > 0 && <div className="announcement-channels">
+              {links.length > 0 && <section className="announcement-channels" aria-label="联系方式">
+                <h3 className="text-xs font-semibold text-muted-foreground">联系方式</h3>
                 {links.map((link, i) => <LinkButton key={`${link.label}-${i}`} link={link} onQr={setQrLink} />)}
-              </div>}
+              </section>}
             </div>
 
             <footer className="announcement-footer">

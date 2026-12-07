@@ -72,7 +72,7 @@ export function launchChannel(link: AnnouncementLink): LaunchResult {
         else window.open(shareUrl, '_blank', 'noopener');
         return { handled: true };
       }
-      if (!key) return { handled: false, notice: link.qr_url ? undefined : '加群入口尚未配置' };
+      if (!key) return { handled: false, notice: link.qr_url || accountId ? undefined : '加群入口尚未配置' };
 
       const encodedKey = encodeURIComponent(key);
       const inner = `https://qm.qq.com/cgi-bin/qm/qr?from=app&jump_from=webapi&k=${encodedKey}`;

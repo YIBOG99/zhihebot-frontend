@@ -44,27 +44,7 @@ async function userId(request) {
 }
 
 async function pushWecomOrders(db,orderId=null) {
- const rows=await db("rpc/wecom_claim_new_orders",{_order_id:orderId});
- await Promise.all(rows.map(async (order)=>{
-  let delivered=false;
-  try {
-   const url=new URL(order.webhook);
-   if(url.origin!=="https://qyapi.weixin.qq.com"||url.pathname!=="/cgi-bin/webhook/send"||
-      !/^[0-9a-f-]{36}$/i.test(url.searchParams.get("key")??"")||url.username||url.password)throw new Error();
-   const date=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",dateStyle:"short",timeStyle:"medium"}).format(new Date(order.created_at));
-   const response=await fetch(url,{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({msgtype:"text",text:{content:[
-     "智核商城 · 新订单",order.order_id,date,`${String(order.title??"").slice(0,200)} × ${order.quantity}`,
-     `订单金额 ¥${Number(order.amount).toFixed(2)}`,
-    ].join("\n")}}),
-   });
-   delivered=response.ok&&(await response.json()).errcode===0;
-  }catch {
-   console.warn("WeCom order notification will be retried");
-  }
-  await db("rpc/wecom_complete_order",{_order_id:order.order_id,_lease:order.lease,_delivered:delivered});
- }));
+ await db("rpc/wecom_dispatch_orders",{_order_id:orderId});
 }
 
 function deliveryMailReady(env) {
@@ -160,7 +140,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"announcement-channels-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"announcement-wecom-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

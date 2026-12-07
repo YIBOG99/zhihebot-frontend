@@ -4,13 +4,14 @@ import { Megaphone, Plus, Trash2, Loader2, BellOff } from 'lucide-react';
 import { readSiteSetting, patchSiteSetting, useInvalidateSettings } from '@/lib/queries';
 import { clearSnooze } from '@/lib/announcement-snooze';
 import { getQQShareUrl, getWebUrl } from '@/lib/channel-launch';
+import { announcementContacts } from '@/lib/announcement-contacts';
 import { ImageUploadField } from '@/components/ImageUploadField';
 import type { AnnouncementConfig, AnnouncementLink, LinkAction } from '@/lib/types';
 
 /** 动作类型：决定顾客点击按钮时发生什么 */
 const ACTION_OPTIONS: { value: LinkAction; label: string; hint: string }[] = [
   { value: 'url', label: '普通外链', hint: '新窗口打开下方链接（官网、Telegram 邀请链接等）' },
-  { value: 'qq_group', label: 'QQ 群 · 自动拉起', hint: '填 QQ 官方加群链接，或填群号与加群密钥。手机点击按钮直接打开加群入口。' },
+  { value: 'qq_group', label: 'QQ 群 · 自动拉起', hint: '群号和二维码可独立填写。添加 QQ 官方加群链接或群号加密钥后，手机可直接打开加群入口。' },
   { value: 'wechat', label: '微信 · 二维码+复制', hint: '微信官方禁止网页直达加好友页：点按后弹出二维码（顾客长按识别）并自动复制微信号，附「粘贴搜索」指引' },
   { value: 'tel', label: '拨打电话', hint: '手机点按直接拨号；填电话号码' },
   { value: 'mailto', label: '发送邮件', hint: '点按打开邮件客户端；填邮箱地址' },
@@ -46,7 +47,7 @@ export function AnnouncementConfigCard() {
     (async () => {
       try {
         const v = await readSiteSetting<AnnouncementConfig>('announcement');
-        if (alive) setCfg(v ?? {});
+        if (alive) setCfg({ ...v, links: announcementContacts(v?.links) });
       } catch (e) {
         console.error('[AnnouncementConfig] load failed:', e);
         if (alive) toast.error('公告设置读取失败，请刷新重试');
@@ -76,13 +77,16 @@ export function AnnouncementConfigCard() {
     if (bad) { toast.error('有渠道按钮没填名称，请补齐或删除该按钮'); return; }
     const missUrl = (cfg.links ?? []).some((l) => ((l.action ?? 'url') === 'url' && !getWebUrl(l.url)));
     if (missUrl) { toast.error('普通外链须填写有效的 HTTP 或 HTTPS 链接'); return; }
-    const missId = (cfg.links ?? []).some((l) => (l.action === 'tel' && !l.account_id?.trim()) || (l.action === 'wechat' && !l.account_id?.trim() && !l.qr_url?.trim()));
-    if (missId) { toast.error('微信须填写微信号或上传二维码，电话须填写电话号码'); return; }
+    const missId = (cfg.links ?? []).some((l) => l.action === 'tel' && !l.account_id?.trim());
+    if (missId) { toast.error('电话渠道须填写电话号码'); return; }
     const noQr = (cfg.links ?? []).some((l) => l.action === 'qrcode' && !(l.qr_url ?? '').trim());
     if (noQr) { toast.error('「仅展示二维码」类型的按钮需要先上传二维码图片'); return; }
-    if ((cfg.links ?? []).some((l) => l.action === 'qq_group' && !getQQShareUrl(l.url) &&
-      (!/^\d{5,15}$/.test(l.account_id?.trim() ?? '') || !l.join_key?.trim()))) {
-      toast.error('QQ 加群须填写官方加群链接，或同时填写群号和加群密钥');
+    if ((cfg.links ?? []).some((l) => l.action === 'qq_group' && (
+      (l.url.trim() && !getQQShareUrl(l.url)) ||
+      (l.account_id?.trim() && !/^\d{5,15}$/.test(l.account_id.trim())) ||
+      (l.join_key?.trim() && !l.account_id?.trim())
+    ))) {
+      toast.error('请检查 QQ 群号、官方加群链接和加群密钥');
       return;
     }
     if ((cfg.logo_url?.trim() && !getWebUrl(cfg.logo_url)) ||
@@ -188,7 +192,7 @@ export function AnnouncementConfigCard() {
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <label className={`${labelCls} mb-0`}>渠道按钮（按顺序从上到下排列）</label>
+            <label className={`${labelCls} mb-0`}>联系方式与渠道按钮</label>
             <button onClick={addLink} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary">
               <Plus size={12} /> 添加按钮
             </button>
@@ -196,22 +200,23 @@ export function AnnouncementConfigCard() {
           {links.length === 0 && <p className="text-xs text-muted-foreground">暂无按钮，点右上角「添加按钮」新建。</p>}
           <div className="space-y-2.5">
             {links.map((l, i) => {
+              const fixed = i < 2;
               const act = l.action ?? 'url';
               const opt = ACTION_OPTIONS.find((o) => o.value === act);
               return (
                 <div key={i} className="rounded-lg border border-border bg-input/40 p-3">
                   <div className="grid gap-2 sm:grid-cols-[1fr_1.2fr_auto_auto]">
                     <input className={inputCls} value={l.label} onChange={(e) => patchLink(i, { label: e.target.value })} placeholder="按钮文案" />
-                    <select className={`${inputCls} sm:w-52`} value={act} onChange={(e) => patchLink(i, { action: e.target.value as LinkAction })}>
+                    <select className={`${inputCls} sm:w-52`} value={act} disabled={fixed} onChange={(e) => patchLink(i, { action: e.target.value as LinkAction })}>
                       {ACTION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                     <select className={`${inputCls} sm:w-36`} value={l.icon ?? ''} onChange={(e) => patchLink(i, { icon: e.target.value })}>
                       {ICON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
-                    <button onClick={() => removeLink(i)} disabled={uploading > 0} title="删除该按钮"
+                    {!fixed && <button onClick={() => removeLink(i)} disabled={uploading > 0} title="删除该按钮"
                       className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-danger hover:text-danger">
                       <Trash2 size={14} />
-                    </button>
+                    </button>}
                   </div>
                   <input className={`${inputCls} mt-2`} value={l.description ?? ''} onChange={(e) => patchLink(i, { description: e.target.value })} placeholder="渠道副标题（选填）" />
                   {opt && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{opt.hint}</p>}
