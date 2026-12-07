@@ -36,8 +36,9 @@ export function HomePage() {
   const allProducts = products;
 
   return (
-    <main className="min-h-screen bg-background">
-      <section className="relative overflow-hidden border-b border-border">
+    <main className="quantum-home min-h-screen bg-background">
+      <section className="quantum-hero relative overflow-hidden border-b border-border">
+        <div className="quantum-grid" aria-hidden="true"><div className="quantum-horizon" /><div className="quantum-floor" /></div>
         <div className="home-glow home-glow-a" />
         <div className="home-glow home-glow-b" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-16 sm:px-6 sm:pb-20 sm:pt-20 lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-24 lg:pt-24">
@@ -47,9 +48,9 @@ export function HomePage() {
               智核数字商品 · 全天候在线
             </div>
             <h1 className="mt-5 max-w-4xl text-[42px] font-black leading-[1.08] tracking-[-0.045em] text-foreground sm:text-6xl lg:text-[76px]">
-              把数字好物，
+              <span className="quantum-glitch" data-text="把数字好物，">把数字好物，</span>
               <br />
-              <span className="hero-gradient-text">简单选、安心用。</span>
+              <span className="hero-gradient-text quantum-glitch" data-text="简单选、安心用。">简单选、安心用。</span>
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg">
               精选数字权益与实用工具，商品信息、库存、价格和订单状态清晰可查。轻松选购，付款后按商品交付规则快速获取。
@@ -90,7 +91,7 @@ export function HomePage() {
             <div className="orbit-float orbit-float-top"><span className="orbit-float-icon"><ShieldCheck size={17} /></span><span><b>安全选购</b><small>信息清晰可查</small></span><i /></div>
             <div className="orbit-float orbit-float-right"><span className="orbit-float-icon"><Zap size={17} /></span><span><b>快速交付</b><small>订单状态可追踪</small></span><i /></div>
             <div className="orbit-float orbit-float-bottom"><span className="orbit-float-icon"><CheckCircle2 size={17} /></span><span><b>流程透明</b><small>售后规则明确</small></span><i /></div>
-            <div className="orbit-coordinate orbit-coordinate-a">35°41' N / 139°41' E</div>
+            <div className="orbit-coordinate orbit-coordinate-a">ZHIHE / CORE 01</div>
             <div className="orbit-coordinate orbit-coordinate-b">SYSTEM ONLINE <span /></div>
           </div>
         </div>
@@ -132,7 +133,7 @@ export function HomePage() {
           </div>
           <Link to="/category/chatgpt" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">全部商品 <ChevronRight size={15} /></Link>
         </div>
-        {loadingProducts ? <ProductSkeleton /> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
       </section>
 
       <section className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
@@ -143,7 +144,7 @@ export function HomePage() {
           </div>
           <Link to="/faq" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">购买前先看 FAQ <ChevronRight size={15} /></Link>
         </div>
-        {loadingProducts ? <ProductSkeleton /> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
       </section>
 
       <section className="border-t border-border bg-surface">
