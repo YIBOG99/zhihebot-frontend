@@ -49,7 +49,15 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       await fulfill(attempt);
     } else {
       const data = await query(attempt.provider_order_no, key);
-      if (matchQuery(data, attempt)) await settle(attempt, data.trade_no);
+      if (matchQuery(data, attempt)) {
+        return await settle(attempt, data.trade_no) ? "confirmed" : "record_rejected";
+      }
+      if (String(data.code) !== "1") return "gateway_rejected";
+      if (String(data.status) !== "1") return "gateway_unconfirmed";
+      if (data.type !== CHANNELS[attempt.channel]?.type) return "gateway_type_mismatch";
+      if (data.param && data.param !== attempt.channel) return "gateway_param_mismatch";
+      if (data.out_trade_no !== attempt.provider_order_no) return "gateway_order_mismatch";
+      return "gateway_evidence_mismatch";
     }
   }
 
@@ -103,19 +111,20 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
     async status(orderNo, key) {
       let attempt = await find(orderNo);
       if (!attempt) return null;
+      let check;
       if (key && attempt.state === "created" &&
           (!attempt.last_checked_at || Date.now() - Date.parse(attempt.last_checked_at) >= 30000)) {
         const claimed = await db("rpc/zpay_claim_return_check", { _provider_order_no: orderNo });
         if (claimed) {
           try {
-            await reconcile(attempt, key);
+            check = await reconcile(attempt, key);
             attempt = await find(orderNo) ?? attempt;
           } catch {
-            console.warn("ZPAY return reconciliation will retry");
+            check = "temporarily_unavailable";
           }
         }
       }
-      return { state: attempt.state, order: attempt.order_id };
+      return { state: attempt.state, order: attempt.order_id, check };
     },
 
     async sweep(key) {
