@@ -10,7 +10,7 @@ export function active(env) {
 
 export function matchQuery(data, attempt) {
   const channel = CHANNELS[attempt.channel];
-  if (!channel || !data || data.param !== attempt.channel || String(data.code) !== "1" || String(data.status) !== "1" ||
+  if (!channel || !data || data.param !== (attempt.param ?? attempt.channel) || String(data.code) !== "1" || String(data.status) !== "1" ||
       String(data.pid) !== PID || data.type !== channel.type ||
       data.out_trade_no !== attempt.provider_order_no ||
       typeof data.trade_no !== "string" || !data.trade_no || data.trade_no.length > 128 ||

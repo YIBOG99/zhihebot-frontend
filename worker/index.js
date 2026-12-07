@@ -1,3 +1,4 @@
+import { quickPayment } from "./quick-payment.js";
 import {CHANNELS,checkMerchant} from "./zpay.js";
 import { active, ready, paymentRuntime } from "./zpay-runtime.js";
 const SUPABASE_URL="https://aqoryvygjavngcgkmuom.supabase.co";
@@ -49,9 +50,12 @@ export default {
  },
  async fetch(request,env) {
   const path=new URL(request.url).pathname;
+  if(["/pay/quick","/pay/quick/return","/api/zpay/quick/notify"].includes(path)){
+   return quickPayment(request,env.ZPAY_KEY);
+  }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),revision:"hosted-checkout-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"quick-checkout-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

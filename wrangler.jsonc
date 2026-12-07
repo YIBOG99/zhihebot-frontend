@@ -9,6 +9,8 @@
     "run_worker_first": [
       "/api/zpay",
       "/api/zpay/*",
+      "/pay/quick",
+      "/pay/quick/return",
       "/pay/alipay-manual",
       "/pay/alipay-manual/",
       "/pay/alipay-qr",
