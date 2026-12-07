@@ -1,13 +1,19 @@
 {
-"$schema": "node_modules/wrangler/config-schema.json",
-"name": "zhihebot-frontend",
-"compatibility_date": "2026-10-09",
-"assets": {
-"directory": "./dist",
-"not_found_handling": "single-page-application"
-},
-"build": {
-"command": "npm run build"
-},
-"previews": {}
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zhihebot-frontend",
+  "compatibility_date": "2026-10-09",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/zpay",
+      "/api/zpay/*"
+    ]
+  },
+  "build": {
+    "command": "npm run build"
+  },
+  "previews": {},
+  "main": "./worker/index.js"
 }
