@@ -5,7 +5,7 @@ export interface Category {
 export interface Product {
   id: string; category_slug: string | null; badge: string | null;
   title: string; subtitle: string | null; price: number; original_price: number | null;
-  cover_url: string | null; redeem_url?: string | null; delivery_method: string; stock_level: 'many' | 'some' | 'few';
+  cover_url: string | null; redeem_url?: string | null; parent_code?: string | null; delivery_method: string; stock_level: 'many' | 'some' | 'few' | 'out';
   sold_base: number; tips_title: string; tips_body: string | null;
   risk_title: string; risk_body: string | null; official_title: string; official_body: string | null;
   support_title: string; support_body: string | null; faq: { q: string; a: string }[];
@@ -70,7 +70,7 @@ export interface ProductDraft {
   original_price: string;
   cover_url: string;
   redeem_url: string;
-  stock_level: 'many' | 'some' | 'few';
+  stock_level: 'many' | 'some' | 'few' | 'out';
   sold_base: string;
   tips_title: string;
   tips_body: string;

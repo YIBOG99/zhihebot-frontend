@@ -6,12 +6,13 @@ import { ProductCard } from '@/components/ProductCard';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
 import { formatYuan } from '@/lib/utils';
 
-const STOCK_LABEL: Record<string, string> = { many: '库存充足，可立即发货', some: '库存紧张，建议尽快下单', few: '仅剩少量，售完即止' };
+const STOCK_LABEL: Record<string, string> = { many: '库存充足，可立即发货', some: '库存紧张，建议尽快下单', few: '仅剩少量，售完即止', out: '暂时缺货' };
 
 export function ProductDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: product, isLoading } = useProduct(id);
   const { data: categories = [] } = useCategories();
+  const { data: catalog = [] } = useProducts(product?.category_slug ?? undefined);
 
   if (isLoading) return (
     <div className="mx-auto max-w-7xl px-4 py-20">
@@ -24,6 +25,8 @@ export function ProductDetailPage() {
     </div>
   );
 
+  const groupId = product.parent_code || product.id;
+  const variants = catalog.filter(item => item.id === groupId || item.parent_code === groupId);
   const category = categories.find((c) => c.slug === product.category_slug);
   const discount = product.original_price && Number(product.original_price) > Number(product.price)
     ? Math.round((1 - Number(product.price) / Number(product.original_price)) * 100) : null;
@@ -90,16 +93,32 @@ export function ProductDetailPage() {
               </div>
               <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
                 <span className={`stock-badge ${product.stock_level}`}>{STOCK_LABEL[product.stock_level]}</span>
-                <span>已售 {product.sold_base.toLocaleString()}+ 单</span>
+                {product.sold_base > 0 && <span>已售 {product.sold_base.toLocaleString()}+ 单</span>}
               </div>
             </div>
 
+            {variants.length > 1 && (
+              <section className="mt-5">
+                <h2 className="text-sm font-semibold">商品规格</h2>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {variants.map(variant => (
+                    <Link key={variant.id} to="/product/$id" params={{ id: variant.id }}
+                      aria-current={variant.id === product.id ? 'page' : undefined}
+                      className="rounded-lg border border-border px-3 py-2 text-xs aria-[current=page]:border-primary">
+                      {variant.title} · ¥{formatYuan(variant.price)}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
             {/* CTA */}
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/checkout/$id" params={{ id: product.id }}
+              {product.stock_level === 'out' ? (
+                <button type="button" disabled className="rounded-xl border border-border px-8 py-3.5 text-sm text-muted-foreground">暂时缺货</button>
+              ) : <Link to="/checkout/$id" params={{ id: product.id }}
                 className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
                 <ShoppingCart size={16} /> 立即下单
-              </Link>
+              </Link>}
               <Link to="/tutorials"
                 className="inline-flex items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
                 查看激活教程
@@ -109,6 +128,17 @@ export function ProductDetailPage() {
             {/* Clause blocks */}
             <div className="mt-10">
               <ClauseBlocks product={product} />
+              {product.faq?.length > 0 && (
+                <section className="mt-5 space-y-2">
+                  <h2 className="text-sm font-semibold">商品常见问题</h2>
+                  {product.faq.map(({ q, a }, i) => (
+                    <details key={i} className="rounded-lg border border-border p-3 text-sm">
+                      <summary className="cursor-pointer">{q}</summary>
+                      <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{a}</p>
+                    </details>
+                  ))}
+                </section>
+              )}
             </div>
           </div>
         </div>

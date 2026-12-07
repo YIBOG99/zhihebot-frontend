@@ -1,8 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/supabase/client';
 
 export function ZpayDiagnosticCard() {
   const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState<'loading'|'enabled'|'disabled'|'unavailable'>('loading');
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/zpay/channels',{cache:'no-store',signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok) throw new Error('PAYMENT_STATUS_UNAVAILABLE');
+        const body=await response.json();
+        if(typeof body.enabled!=='boolean') throw new Error('PAYMENT_STATUS_INVALID');
+        if(!controller.signal.aborted) setStatus(body.enabled?'enabled':'disabled');
+      })
+      .catch(()=>{if(!controller.signal.aborted) setStatus('unavailable');});
+    return ()=>controller.abort();
+  },[]);
   const [result,setResult]=useState<{ok:boolean;message:string}|null>(null);
   async function check() {
     setBusy(true);setResult(null);
@@ -32,9 +45,9 @@ export function ZpayDiagnosticCard() {
     finally{setBusy(false);}
   }
   return <section className="rounded-xl border border-primary/25 bg-card p-5 space-y-3">
-    <h2 className="text-base font-semibold text-foreground">ZPAY · 新支付通道联调</h2>
+    <h2 className="text-base font-semibold text-foreground">ZPAY 支付设置</h2>
     <p className="text-sm text-muted-foreground">支付宝 1（25824） · 支付宝 2（27251） · 微信支付（27730）</p>
-    <p className="text-xs text-muted-foreground">正式收款暂未启用。本检测只验证商户鉴权，不创建订单，不扣款，不显示商户密钥或余额。</p>
+    <p className="text-xs text-muted-foreground">{{loading:'正在读取支付状态…',enabled:'正式收款已开启',disabled:'正式收款尚未开启',unavailable:'暂时无法读取支付状态'}[status]}</p>
     <button type="button" onClick={()=>void check()} disabled={busy} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy?'正在检测…':'测试 ZPAY 网关连通性'}</button>
     {result&&<p role="status" className={result.ok?'text-sm text-success':'text-sm text-warning'}>{result.message}</p>}
   </section>;

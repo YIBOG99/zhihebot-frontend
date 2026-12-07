@@ -8,12 +8,6 @@ import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPa
 import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
 import { ProductEditSheet } from '@/components/ProductEditSheet';
-import { WechatPayConfigCard } from '@/components/WechatPayConfigCard';
-import { AlipayQrPayConfigCard } from '@/components/AlipayQrPayConfigCard';
-import { AlipayPrimaryPayConfigCard } from '@/components/AlipayPrimaryPayConfigCard';
-import { AlipayManualPayConfigCard } from '@/components/AlipayManualPayConfigCard';
-import { UsdtPayConfigCard } from '@/components/UsdtPayConfigCard';
-import { ReferralConfigCard } from '@/components/ReferralConfigCard';
 import { CaptchaConfigCard } from '@/components/CaptchaConfigCard';
 import { FeeRecommendConfigCard } from '@/components/FeeRecommendConfigCard';
 import { AnnouncementConfigCard } from '@/components/AnnouncementConfigCard';
@@ -57,7 +51,7 @@ export function AdminPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-14 items-center gap-6 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 py-3 sm:gap-4">
             <span className="shrink-0 text-sm font-bold text-foreground">智核 · 后台</span>
             {TABS.map(({ id, label, icon: Icon }) => (
               <button key={id} onClick={() => setTab(id)}
@@ -104,7 +98,7 @@ function OverviewTab() {
   const dash = useAdminDashboard(30);
   if (dash.isLoading) return <StatsSkeleton />;
   if (dash.isError || !dash.data) {
-    const msg = dash.error instanceof Error ? dash.error.message : '管理员看板数据不可用';
+    const msg = dash.error?.message || '管理员看板数据不可用';
     return <LoadFail msg={msg} onRetry={() => { void dash.refetch(); }} />;
   }
   return <div className="space-y-6"><StatsBoard data={dash.data} /><SystemHealthPanel /></div>;
@@ -307,7 +301,7 @@ function OrdersTab() {
     }
     const kw = search.trim();
     if (kw) {
-      const like = `%${kw.replace(/[%_]/g, '')}%`;
+      const like = `%${kw.replace(/[%,_()."\\]/g, '')}%`;
       q = q.or(`id.ilike.${like},contact_email.ilike.${like},contact_phone.ilike.${like}`);
     }
     const { data, error } = await q;
@@ -551,12 +545,16 @@ function OrdersTab() {
                         {acting === o.id ? '…' : pendingRefundId === o.id ? '再点一次确认退回余额' : '退回余额'}
                       </button>
                     )}
-                    {(o.status === 'pending_payment' || o.status === 'pay_processing' || o.status === 'paid_pending_delivery') && (
+                    {o.status === 'paid_pending_delivery' && (
                       <>
                         <button onClick={() => confirmPayment(o.id)} disabled={acting === o.id}
                           className="rounded-lg bg-success/15 px-3 py-1.5 text-xs font-medium text-success hover:bg-success/25 transition-colors disabled:opacity-50">
-                          {acting === o.id ? '…' : '确认收款'}
+                          {acting === o.id ? '…' : '重试发货'}
                         </button>
+                      </>
+                    )}
+                    {o.status === 'pending_payment' && !o.payment_method && (
+                      <>
                         <button onClick={() => requestClose(o)} disabled={acting === o.id}
                           className={`rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-50 ${pendingCloseId === o.id ? 'border-danger/60 bg-danger/10 font-semibold text-danger' : 'border-border text-muted-foreground hover:text-danger'}`}>
                           {acting === o.id ? '…' : pendingCloseId === o.id ? '再点一次确认关闭' : '关闭'}
@@ -786,12 +784,12 @@ function ProductsTab() {
   async function load() {
     setLoading(true);
     setErr(null);
-    const [{ data, error }, { data: cats }] = await Promise.all([
+    const [{ data, error }, { data: cats, error: categoryError }] = await Promise.all([
       supabase.from('products').select('*').order('sort_order'),
       supabase.from('categories').select('*').order('sort_order'),
     ]);
     if (error) { console.error('[Admin products] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
-    else console.log('[Admin products] loaded rows =', data?.length ?? 0);
+    else if (categoryError) setErr(categoryError.message);
     setProducts((data ?? []) as unknown as Product[]);
     setCategories((cats ?? []) as Category[]);
     setLoading(false);
@@ -806,19 +804,8 @@ function ProductsTab() {
     toast.success(!p.is_active ? `「${p.title}」已上架` : `「${p.title}」已下架`);
   }
 
-  /** 编辑/新增保存成功：就地更新列表 + 让前台缓存失效 */
-  async function onSaved(draft: ProductDraft, isNew: boolean) {
-    const payload = {
-      id: draft.id, category_slug: draft.category_slug || null, badge: draft.badge || null,
-      title: draft.title.trim(), subtitle: draft.subtitle || null, price: Number(draft.price),
-      original_price: draft.original_price ? Number(draft.original_price) : null, cover_url: draft.cover_url || null,
-      delivery_method: 'auto', stock_level: draft.stock_level, sold_base: Number(draft.sold_base) || 0,
-      tips_title: draft.tips_title, tips_body: draft.tips_body || null, risk_title: draft.risk_title, risk_body: draft.risk_body || null,
-      official_title: draft.official_title, official_body: draft.official_body || null, support_title: draft.support_title, support_body: draft.support_body || null,
-      faq: draft.faq.filter((f) => f.q.trim() && f.a.trim()), payment_methods: draft.payment_methods,
-      is_active: draft.is_active, is_hot: draft.is_hot, sort_order: Number(draft.sort_order) || 0,
-    } as unknown as Product;
-    setProducts((prev) => (isNew ? [...prev, payload].sort((a, b) => a.sort_order - b.sort_order) : prev.map((x) => (x.id === draft.id ? payload : x))));
+  async function onSaved() {
+    await load();
     invalidateShop();
   }
 
@@ -959,27 +946,7 @@ function CardsTab() {
 
 /* ── Payments ── */
 function PaymentsTab() {
-  return (
-    <div className="space-y-5">
-      <ZpayDiagnosticCard />
-      <div className="rounded-xl border border-border bg-card p-5">
-        <h2 className="text-base font-semibold text-foreground">支付通道配置</h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          五种通道分别保存、独立启停。个人收款码与 USDT 都采用人工核账；确认到账后再从订单管理执行确认收款/发卡。
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-          {['支付宝1 · 深链/收款码', '支付宝2 · 个人收款码', '支付宝3 · 账号/收款码', '微信支付 · 收款码', 'USDT · 地址/网络'].map((label) => (
-            <span key={label} className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 text-primary">{label}</span>
-          ))}
-        </div>
-      </div>
-      <AlipayPrimaryPayConfigCard />
-      <AlipayQrPayConfigCard />
-      <AlipayManualPayConfigCard />
-      <WechatPayConfigCard />
-      <UsdtPayConfigCard />
-    </div>
-  );
+  return <ZpayDiagnosticCard />;
 }
 
 /* ── Settings ── */
@@ -1026,13 +993,10 @@ function SettingsTab() {
       {/* 首页公告弹窗可视化配置（推荐） */}
       <AnnouncementConfigCard />
 
-      {/* 邀请好友返券配置（面额/门槛/开关） */}
-      <ReferralConfigCard />
-
       {/* 渠道手续费率 + 支付宝通道「优先推荐」角标配置 */}
       <FeeRecommendConfigCard />
 
-      {/* 下单人机校验（防机器批量下单后恶意退款） */}
+      {/* 下单频率限制 */}
       <CaptchaConfigCard />
 
 

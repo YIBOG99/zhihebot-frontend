@@ -38,7 +38,7 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
     original_price: str(p.original_price),
     cover_url: str(p.cover_url),
     redeem_url: str(p.redeem_url),
-    stock_level: (p.stock_level === 'some' || p.stock_level === 'few' ? p.stock_level : 'many') as ProductDraft['stock_level'],
+    stock_level: (p.stock_level === 'some' || p.stock_level === 'few' || p.stock_level === 'out' ? p.stock_level : 'many') as ProductDraft['stock_level'],
     sold_base: str(p.sold_base ?? 0),
     tips_title: str(p.tips_title), tips_body: str(p.tips_body),
     risk_title: str(p.risk_title), risk_body: str(p.risk_body),
@@ -59,7 +59,7 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
 /** 新建商品的空草稿 */
 export function emptyProductDraft(id: string): ProductDraft {
   return toProductDraft({
-    id, is_active: true, is_hot: false, stock_level: 'many',
+    id, is_active: true, is_hot: false, stock_level: 'out',
     tips_title: '商品详情', risk_title: '使用提醒', official_title: '风险说明', support_title: '常见问题',
     sold_base: 0, sort_order: 99, price: '',
   });
@@ -111,7 +111,6 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
     original_price: nz(d.original_price) === null ? null : Number(d.original_price),
     cover_url: nz(d.cover_url),
     redeem_url: nz(d.redeem_url),
-    stock_level: d.stock_level,
     sold_base: Number(d.sold_base) || 0,
     tips_title: d.tips_title.trim() || '商品详情',
     tips_body: nz(d.tips_body),

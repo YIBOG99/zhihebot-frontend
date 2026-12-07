@@ -24,7 +24,7 @@ export function ClauseBlocks({ product }: { product: Product }) {
                 {product[titleKey]}
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-foreground/85">{body}</p>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">{body}</p>
           </div>
         );
       })}

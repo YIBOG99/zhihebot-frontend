@@ -11,20 +11,10 @@ import {
 } from '@/lib/queries';
 import type { Category, ProductDraft } from '@/lib/types';
 
-const STOCK_OPTIONS = [
-  { value: 'many', label: '充足' },
-  { value: 'some', label: '一般' },
-  { value: 'few', label: '紧张' },
-] as const;
-
-/** 商品级支付方式白名单（与 pay-channels.ts 的 PAY_CHANNELS 一一对应，漏项即「后台能勾但前台无入口」） */
 const PAYMENT_OPTIONS = [
-  { value: 'balance', label: '账户余额支付' },
-  { value: 'alipay', label: '支付宝1（收款码/链接·人工核账）' },
-  { value: 'alipay_qr', label: '支付宝2（个人收款码）' },
-  { value: 'alipay_manual', label: '支付宝3（人工转账）' },
-  { value: 'wechat', label: '微信收款' },
-  { value: 'usdt', label: 'USDT' },
+  { value: 'alipay', label: '支付宝1' },
+  { value: 'alipay_qr', label: '支付宝2' },
+  { value: 'wechat', label: '微信支付' },
 ] as const;
 
 interface Props {
@@ -156,12 +146,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
                 <label className={labelCls}>角标文案</label>
                 <input className={fieldCls} value={d.badge} onChange={(e) => set('badge', e.target.value)} placeholder="如 本周爆款" />
               </div>
-              <div>
-                <label className={labelCls}>库存档位</label>
-                <select className={fieldCls} value={d.stock_level} onChange={(e) => set('stock_level', e.target.value as ProductDraft['stock_level'])}>
-                  {STOCK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
+              <p className="self-end text-xs text-muted-foreground">库存按卡密库中的可用卡密自动更新。</p>
             </div>
             <div className="flex flex-wrap gap-5 pt-1">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
