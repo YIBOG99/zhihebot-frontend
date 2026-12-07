@@ -50,7 +50,6 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <a href="/pay/quick" className="hidden sm:flex items-center rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground hover:border-primary/40">在线付款</a>
           <Link to="/orders/lookup" className="hidden sm:flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-card">
             <Search size={15} /> 查订单
           </Link>
@@ -92,7 +91,6 @@ export function SiteHeader() {
             {NAV_LINKS.map((l) => (
               <Link key={l.to} to={l.to as never} onClick={() => setOpen(false)} className="mobile-nav-pill">{l.label}</Link>
             ))}
-            <a href="/pay/quick" className="mobile-nav-pill">在线付款</a>
             <Link to="/orders/lookup" onClick={() => setOpen(false)} className="mobile-nav-pill">订单查询</Link>
           </div>
           <div className="flex flex-wrap gap-4 border-t border-border pt-3">

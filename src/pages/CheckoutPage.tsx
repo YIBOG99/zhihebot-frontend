@@ -49,6 +49,7 @@ export function CheckoutPage() {
   const [confirmPw, setConfirmPw] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [hostedChannel, setHostedChannel] = useState<PayChannel>();
   /**
    * 频控拦截后的解禁时刻（epoch ms，0 表示未被拦）。
    * ⚠️ 秒数取服务端回传的「请 N 秒后再试」，不读本地配置——被拦那一刻只有 RPC 文案是真实等待时长。
@@ -194,6 +195,8 @@ export function CheckoutPage() {
     return zpay || isChannelConfigured(c.id, settings?.payment);
   });
   const pickableChannels = configuredChannels;
+  const hostedChannels = zpay ? configuredChannels.filter(channel => channel.id !== 'balance') : [];
+  const selectedHostedChannel = hostedChannels.find(channel => channel.id === hostedChannel);
   const hasExternalPaymentChannels = configuredChannels.some((c) => c.id !== 'balance');
   console.log('[Checkout] 可选通道', {
     productId: product.id,
@@ -204,6 +207,7 @@ export function CheckoutPage() {
 
   /** 建单时按免手续费口径落库（此时通道未定），故应付 = 小计 − 券 */
   const total = Math.round((grossTotal - discount) * 100) / 100;
+  const hostedFee = selectedHostedChannel ? calcPayable(grossTotal, discount, selectedHostedChannel.id, feeRate).fee : 0;
   const balanceAvailable = wallet?.available ?? 0;
 
   /** 推荐角标是否展示（后台 recommend.enabled，缺省视为开启） */
@@ -285,8 +289,15 @@ export function CheckoutPage() {
       // 支付时限：与服务端 order_create 的 NOW() + 30 minutes 同一口径，以本地建单成功时刻起算
       setExpiresAt(new Date(Date.now() + 30 * 60_000).toISOString());
       setPayExpired(false);
-      // 建单成功 → 统一进入「选择支付方式」屏
       setPayChannel('choose');
+      if (selectedHostedChannel) {
+        try {
+          await openZpay(selectedHostedChannel.id, orderNo, hash);
+          return;
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : '订单已创建，请在订单页重试支付');
+        }
+      }
       // 「订单已创建」屏是同一路由内换视图（href 未变），路由 onRendered 不会触发，
       // 必须在这里手动回顶，否则用户停在表单底部的提交按钮处。
       scrollToTopNow();
@@ -719,7 +730,26 @@ export function CheckoutPage() {
             </div>
           )}
 
-          {/* Total —— 支付方式在提交后统一选择，故此处只列不含手续费的小计口径 */}
+          {hostedChannels.length > 0 && (
+            <fieldset className="rounded-xl border border-border bg-card p-4" disabled={submitting}>
+              <legend className="px-1 text-sm font-semibold text-foreground">支付方式</legend>
+              <div className="flex flex-wrap gap-3">
+                {hostedChannels.map(({ id, label }) => (
+                  <label key={id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground">
+                    <input type="radio" name="checkout-channel" value={id} checked={hostedChannel === id} onChange={() => setHostedChannel(id)} />
+                    {label}
+                  </label>
+                ))}
+                {configuredChannels.some(channel => channel.id === 'balance') && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground">
+                    <input type="radio" name="checkout-channel" value="balance" checked={hostedChannel === 'balance'} onChange={() => setHostedChannel('balance')} />
+                    账户余额
+                  </label>
+                )}
+              </div>
+            </fieldset>
+          )}
+
           <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted-foreground">商品小计</span>
@@ -731,23 +761,29 @@ export function CheckoutPage() {
                 <span className="text-xs font-semibold text-success">-¥{discount.toFixed(2)}</span>
               </div>
             )}
+            {hostedFee > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">渠道手续费</span>
+                <span className="text-xs text-muted-foreground">¥{hostedFee.toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between pt-1">
               <span className="text-sm font-semibold text-foreground">应付金额</span>
-              <span className="price-tag text-2xl"><span className="currency">¥</span>{total.toFixed(2)}</span>
+              <span className="price-tag text-2xl"><span className="currency">¥</span>{(total + hostedFee).toFixed(2)}</span>
             </div>
-            <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">
+            {!zpay && <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">
               支付宝类通道需加收 {feeRate}% 渠道手续费，具体金额在你选择支付方式后显示。
-            </p>
+            </p>}
           </div>
 
-          <button type="submit" disabled={submitting || throttled}
+          <button type="submit" disabled={submitting || throttled || (hostedChannels.length > 0 && !hostedChannel)}
             className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 ${
               throttled
                 ? 'border border-warning/40 bg-warning/10 text-warning'
                 : 'btn-sheen bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary-hover'
             }`}>
             {throttled ? <TimerOff size={16} /> : submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : '提交订单并选择支付方式'}
+            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : selectedHostedChannel ? '提交订单并前往支付' : '提交订单并选择支付方式'}
           </button>
 
           {throttled && (
