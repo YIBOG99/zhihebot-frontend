@@ -37,11 +37,20 @@ export function amountToCents(value) {
  return n;
 }
 async function requestJson(url,options={},fetcher=fetch) {
- const response=await fetcher(url,{...options,redirect:"error",signal:AbortSignal.timeout(8000),headers:{Accept:"application/json",...(options.headers||{})}});
- if(!response.ok) throw new Error("GATEWAY_HTTP_ERROR");
- const data=await response.json();
- if(!data||typeof data!=="object"||Array.isArray(data)) throw new Error("GATEWAY_INVALID_RESPONSE");
- return data;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),15000);
+ try {
+  let response;
+  try {
+   response=await fetcher(url,{...options,redirect:"manual",signal:controller.signal,headers:{Accept:"application/json",...(options.headers||{})}});
+  } catch {throw new Error(controller.signal.aborted?"GATEWAY_TIMEOUT":"GATEWAY_NETWORK_ERROR");}
+  if(response.status>=300&&response.status<400)throw new Error("GATEWAY_REDIRECT");
+  if(!response.ok)throw new Error("GATEWAY_HTTP_"+response.status);
+  let data;
+  try {data=await response.json();}catch{throw new Error(controller.signal.aborted?"GATEWAY_TIMEOUT":"GATEWAY_INVALID_RESPONSE");}
+  if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("GATEWAY_INVALID_RESPONSE");
+  return data;
+ } finally {clearTimeout(timer);}
 }
 // ZPAY documents merchant authentication using a GET query. Never log its URL or error body.
 export async function checkMerchant(key,fetcher=fetch) {
@@ -51,7 +60,7 @@ export async function checkMerchant(key,fetcher=fetch) {
   url.search=new URLSearchParams({act:"balance",pid:PID,key});
   const data=await requestJson(url,{},fetcher);
   return String(data.code)==="1" && /^\d+(\.\d{1,2})?$/.test(String(data.balance)) ? {ok:true} : {ok:false,reason:"GATEWAY_REJECTED"};
- } catch {return {ok:false,reason:"GATEWAY_UNREACHABLE"};}
+ } catch(e) {const reason=String(e?.message||"");return {ok:false,reason:/^GATEWAY_(TIMEOUT|NETWORK_ERROR|REDIRECT|INVALID_RESPONSE|HTTP_[1-5][0-9]{2})$/.test(reason)?reason:"GATEWAY_UNREACHABLE"};}
 }
 export async function createPayment({channel,orderNo,name,amount,clientip,device="pc"},key,fetcher=fetch) {
  if(!Object.hasOwn(CHANNELS,channel)||typeof orderNo!=="string"||!/^[A-Za-z0-9]{1,32}$/.test(orderNo)||typeof name!=="string"||!name.trim()||Array.from(name).length>100||!clientip) throw new Error("INVALID_PAYMENT_REQUEST");
