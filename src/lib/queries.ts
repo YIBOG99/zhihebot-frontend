@@ -7,7 +7,7 @@ import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_CONTENTS, DEMO_FAQS, DEMO_SITE_SET
  * 独立商城：默认从本项目 Supabase 读取数据。仅当显式设置 VITE_PUBLIC_SNAPSHOT_MODE=true
  * 时才启用仓库快照预览，避免生产环境误把演示快照当作实时商品、库存与支付配置。
  */
-const PUBLIC_SNAPSHOT_MODE = import.meta.env.VITE_PUBLIC_SNAPSHOT_MODE === 'true';
+const PUBLIC_SNAPSHOT_MODE = !import.meta.env.PROD && import.meta.env.VITE_PUBLIC_SNAPSHOT_MODE === 'true';
 
 
 /** Supabase Storage JS 的 .from() 接收 bucket name；迁移创建的公开 bucket 名为 product-images。 */
