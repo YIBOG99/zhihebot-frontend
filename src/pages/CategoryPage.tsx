@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ArrowRight } from 'lucide-react';
 import { useProducts, useCategories } from '@/lib/queries';

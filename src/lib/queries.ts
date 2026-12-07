@@ -16,7 +16,7 @@ export const PRODUCT_IMAGE_BUCKET_NAME = 'product-images';
 /** Deprecated alias retained for existing imports; this value is a bucket name, not a UUID. */
 export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 
-async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics'): Promise<T | undefined> {
+async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
     const response = await fetch(`/api/zpay/storefront/${resource}`, { signal: AbortSignal.timeout(5500) });
@@ -408,6 +408,9 @@ export function useCategories() {
 export function useProducts(categorySlug?: string) {
   return useQuery({
     queryKey: ['products', categorySlug ?? 'all'],
+    select: categorySlug
+      ? (products: Product[]) => products.slice().sort((a, b) => Number(a.price) - Number(b.price) || a.id.localeCompare(b.id))
+      : undefined,
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
       try {
@@ -427,17 +430,21 @@ export function useProducts(categorySlug?: string) {
   });
 }
 
+type ProductVariant = Pick<Product, 'id' | 'title' | 'price' | 'parent_code'>;
+
 export function useProductVariants(groupId: string | undefined) {
   return useQuery({
     queryKey: ['product-variants', groupId],
     enabled: Boolean(groupId),
     staleTime: 60_000,
     queryFn: async () => {
+      const cached = await readPublicEdge<ProductVariant[]>(`variants/${encodeURIComponent(groupId!)}`);
+      if (cached) return cached;
       const { data, error } = await supabase.from('products')
         .select('id,title,price,parent_code').eq('is_active', true)
-        .or(`id.eq.${groupId},parent_code.eq.${groupId}`).order('sort_order');
+        .or(`id.eq.${groupId},parent_code.eq.${groupId}`).order('price').order('id');
       if (error) throw error;
-      return (data ?? []) as unknown as Pick<Product, 'id' | 'title' | 'price' | 'parent_code'>[];
+      return (data ?? []) as unknown as ProductVariant[];
     },
   });
 }
@@ -458,6 +465,8 @@ export function useProduct(id: string) {
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return localProduct;
       try {
+        const cached = await readPublicEdge<Product[]>(`product/${encodeURIComponent(id)}`);
+        if (cached) return cached[0] ?? null;
         const { data, error } = await supabase.from('products').select('*').eq('id', id).eq('is_active', true).maybeSingle();
         if (error) throw error;
         return data as unknown as Product;

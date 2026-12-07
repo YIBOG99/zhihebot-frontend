@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Flame } from 'lucide-react';
 import { useStoreMetrics } from '@/lib/queries';
 import type { Product } from '@/lib/types';
-import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
+import { productCover, recoverProductCover } from '@/lib/product-cover';
 import { formatYuan } from '@/lib/utils';
 
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
@@ -21,8 +21,8 @@ export function ProductCard({ product }: { product: Product }) {
       className="product-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card/80 backdrop-blur-sm">
       {/* Cover */}
       <div className="product-card-media relative overflow-hidden bg-surface-2">
-        <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title}
-          onError={(event) => { const image = event.currentTarget; if (image.src !== new URL(PRODUCT_PLACEHOLDER, window.location.href).href) image.src = PRODUCT_PLACEHOLDER; }}
+        <img src={productCover(product.cover_url)} alt={product.title}
+          onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)}
           className="block h-auto w-full" loading="lazy" decoding="async" />
         <span className="cover-shine" aria-hidden />
         {product.is_hot && (

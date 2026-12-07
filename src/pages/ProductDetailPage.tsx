@@ -5,7 +5,7 @@ import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCa
 import { useProduct, useCategories, useProducts, useProductVariants, useStoreMetrics } from '@/lib/queries';
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
-import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
+import { productCover, recoverProductCover } from '@/lib/product-cover';
 import { formatYuan } from '@/lib/utils';
 
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
@@ -60,11 +60,8 @@ export function ProductDetailPage() {
         <div className="product-detail-grid grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-7">
           <div className="min-w-0">
             <div className="product-media product-cover">
-              <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
-                onError={(event) => {
-                  const image = event.currentTarget;
-                  if (image.getAttribute('src') !== PRODUCT_PLACEHOLDER) image.src = PRODUCT_PLACEHOLDER;
-                }} />
+              <img src={productCover(product.cover_url)} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
+                onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)} />
             </div>
             <OrderFlowPanel />
           </div>

@@ -1,3 +1,5 @@
+import { productCover } from '@/lib/product-cover';
+import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
 import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/components/admin/CustomerSecurityPanels';
 import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
@@ -36,6 +38,7 @@ const TABS = [
   { id: 'reconciliation', label: '资金巡账', icon: Landmark },
   { id: 'orders', label: '订单管理', icon: ShoppingCart },
   { id: 'delivery-mail', label: '邮件发货', icon: Mail },
+  { id: 'sku', label: 'SKU 优化', icon: Package },
   { id: 'products', label: '商品管理', icon: Package },
   { id: 'cards', label: '卡密库', icon: KeyRound },
   { id: 'blocklist', label: '黑名单', icon: Ban },
@@ -82,6 +85,7 @@ export function AdminPage() {
         {tab === 'orders' && <OrdersTab />}
         {tab === 'delivery-mail' && <DeliveryMailPanel />}
         {tab === 'products' && <ProductsTab />}
+        {tab === 'sku' && <SkuOptimizationPanel />}
         {tab === 'cards' && <CardsTab />}
         {tab === 'blocklist' && <div className="space-y-6"><DeviceBlockPanel /><IpBlockPanel /><BlocklistPanel /></div>}
         {tab === 'customers' && <CustomerRelationsPanel />}
@@ -881,8 +885,8 @@ function ProductsTab() {
     setLoading(true);
     setErr(null);
     const [{ data, error }, { data: cats, error: categoryError }] = await Promise.all([
-      supabase.from('products').select('*').order('sort_order'),
-      supabase.from('categories').select('*').order('sort_order'),
+      supabase.from('products').select('*').order('price').order('id'),
+      supabase.from('categories').select('*').order('sort_order').order('slug'),
     ]);
     if (error) { console.error('[Admin products] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
     else if (categoryError) setErr(categoryError.message);
@@ -907,8 +911,11 @@ function ProductsTab() {
 
   if (loading) return <div className="py-12 text-center text-muted-foreground">加载中…</div>;
   if (err) return <LoadFail msg={err} onRetry={load} />;
-  // 价格展示取证：确认后台商品列表小数未被取整（修复 .toFixed(0) 导致 138.99 显示成 138）
-  console.log('[AdminProducts] price display:', products.map((p) => ({ id: p.id, raw: p.price, shown: formatYuan(p.price) })));
+  const known = new Set(categories.map(category => category.slug));
+  const groups = [
+    ...categories.map(category => ({ slug: category.slug, name: category.name, products: products.filter(p => p.category_slug === category.slug) })),
+    { slug: '', name: '未归类', products: products.filter(p => !p.category_slug || !known.has(p.category_slug)) },
+  ].filter(group => group.products.length);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -918,11 +925,13 @@ function ProductsTab() {
           <Plus size={14} /> 新增商品
         </button>
       </div>
-      <ul className="space-y-2">
-        {products.map((p) => (
+      {groups.map(group => <section key={group.slug} className="space-y-2" aria-label={group.name}>
+        <h3 className="text-sm font-semibold">{group.name} <span className="text-xs text-muted-foreground">（{group.products.length}）</span></h3>
+        <ul className="space-y-2">
+        {group.products.map((p) => (
           <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="flex min-w-0 items-center gap-3">
-              {p.cover_url && <img src={p.cover_url} alt="" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
+              {p.cover_url && <img src={productCover(p.cover_url)} alt="" loading="lazy" decoding="async" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{p.title}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground font-mono">{p.id} · ¥{formatYuan(p.price)}</p>
@@ -940,7 +949,8 @@ function ProductsTab() {
             </div>
           </li>
         ))}
-      </ul>
+        </ul>
+      </section>)}
 
       <ProductEditSheet
         open={!!editing}
