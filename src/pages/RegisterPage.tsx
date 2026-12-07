@@ -118,6 +118,28 @@ export function RegisterPage() {
     }
   }
 
+  async function resendSignupEmail() {
+    const mail = email.trim().toLowerCase();
+    if (loading) return;
+    if (!EMAIL_RE.test(mail)) { toast.error('请先输入注册邮箱'); return; }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: mail,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      });
+      if (error) throw error;
+      setCode('');
+      setStep('verify');
+      toast.success('已请求重新发送，请查看邮箱里最新一封验证邮件');
+    } catch (err: unknown) {
+      toast.error(friendlyError(err instanceof Error ? err.message : String(err)));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
     if (code.trim().length < 6) { toast.error('请输入 6 位验证码'); return; }
@@ -177,7 +199,7 @@ export function RegisterPage() {
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             {step === 'form'
               ? <>注册{brandName}会员，订单与卡密永久可查</>
-              : <>我们已向 <span className="font-mono text-foreground">{email.trim().toLowerCase()}</span> 发送 6 位验证码，5 分钟内有效。</>}
+              : <>我们已向 <span className="font-mono text-foreground">{email.trim().toLowerCase()}</span> 发送验证邮件，请查收最新一封。</>}
           </p>
         </div>
 
@@ -218,6 +240,10 @@ export function RegisterPage() {
               {loading && <Loader2 size={15} className="animate-spin" />}
               注册并发送验证码
             </button>
+            <button type="button" disabled={loading} onClick={() => void resendSignupEmail()}
+              className="w-full rounded-xl border border-border py-2.5 text-sm text-muted-foreground hover:text-foreground disabled:opacity-60">
+              已提交注册？重新发送验证邮件
+            </button>
           </form>
         ) : (
           <form onSubmit={handleVerify} className="space-y-4">
@@ -235,13 +261,17 @@ export function RegisterPage() {
               {loading && <Loader2 size={15} className="animate-spin" />}
               提交验证并进入个人中心
             </button>
-            <button type="button" onClick={() => { setStep('form'); setCode(''); }}
+            <button type="button" disabled={loading} onClick={() => void resendSignupEmail()}
+              className="w-full rounded-xl border border-border py-2.5 text-sm text-muted-foreground hover:text-foreground disabled:opacity-60">
+              重新发送验证码
+            </button>
+            <button type="button" disabled={loading} onClick={() => { setStep('form'); setCode(''); }}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-              <ArrowLeft size={12} /> 返回修改邮箱 / 重新发送
+              <ArrowLeft size={12} /> 返回修改邮箱
             </button>
             <p className="flex items-start gap-1.5 rounded-lg border border-border bg-surface-2 p-3 text-[11px] leading-relaxed text-muted-foreground">
               <ShieldCheck size={13} className="mt-0.5 shrink-0 text-primary" />
-              收不到信？请先检查垃圾邮件箱；仍没有则点上方返回，重新提交注册会再发一封新验证码。
+              请查看收件箱和垃圾邮件箱中最新一封验证邮件。若邮件里有确认链接，也可以用链接完成验证。
             </p>
           </form>
         )}
