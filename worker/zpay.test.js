@@ -115,3 +115,34 @@ test('hosted payment binds only database amounts and does not settle on callback
  assert.equal(await runtime.notify(url, key), true);
  assert.deepEqual(writes.map(([path]) => path), ['rpc/zpay_record_verified_payment', 'rpc/zpay_fulfill_verified_checkout']);
 });
+
+test('standalone checkout uses dedicated callback and return URLs for all three CIDs', async () => {
+ for (const [channel, config] of Object.entries(CHANNELS)) {
+  const signed = await buildHostedCheckout({
+   channel, orderNo: '90123456789012345678901234567890', name: '智核商城在线付款', amount: '12.34', quick: true,
+  }, 'fixture-secret', md5);
+  assert.equal(signed.fields.cid, config.cid);
+  assert.equal(signed.fields.param, 'quick:' + channel);
+  assert.equal(signed.fields.notify_url, 'https://zhihebot.shop/api/zpay/quick/notify');
+  assert.equal(signed.fields.return_url, 'https://zhihebot.shop/pay/quick/return');
+  assert.equal(await verifySignature(signed.fields, 'fixture-secret', md5), true);
+ }
+});
+
+test('standalone cashier rejects cross-site requests, invalid amounts and unsigned notifications', async () => {
+ const { quickPayment } = await import('./quick-payment.js');
+ const origin = 'https://zhihebot.shop';
+ const key = 'fixture-secret';
+ const page = await quickPayment(new Request(origin + '/pay/quick'), key);
+ assert.equal(page.status, 200);
+ assert.match(await page.text(), /支付宝1.*支付宝2.*微信支付/);
+ const post = (body, source = origin) => quickPayment(new Request(origin + '/pay/quick', {
+  method: 'POST', headers: { Origin: source, 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+ }), key);
+ assert.equal((await post('channel=wechat&amount=1.00', 'https://external.invalid')).status, 403);
+ for (const body of ['channel=wechat&amount=0', 'channel=wechat&amount=10000', 'channel=usdt&amount=1', 'channel=wechat&amount=1&amount=2']) {
+  assert.equal((await post(body)).status, 400);
+ }
+ assert.equal((await quickPayment(new Request(origin + '/api/zpay/quick/notify'), key)).status, 400);
+ assert.equal((await quickPayment(new Request(origin + '/pay/quick/return'), key)).status, 400);
+});
