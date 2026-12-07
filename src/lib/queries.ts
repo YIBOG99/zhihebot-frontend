@@ -18,7 +18,7 @@ export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics'): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
-    const response = await fetch(`/api/storefront/${resource}`, { signal: AbortSignal.timeout(5500) });
+    const response = await fetch(`/api/zpay/storefront/${resource}`, { signal: AbortSignal.timeout(5500) });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       return await response.json() as T;
     }

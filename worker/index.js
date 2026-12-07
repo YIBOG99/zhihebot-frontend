@@ -126,7 +126,7 @@ export default {
  },
  async fetch(request,env,ctx) {
   const path=new URL(request.url).pathname;
-  if(path.startsWith("/api/storefront/"))return storefrontPublic(request,ctx,SUPABASE_URL,PUBLIC_KEY);
+  if(path.startsWith("/api/zpay/storefront/"))return storefrontPublic(request,ctx,SUPABASE_URL,PUBLIC_KEY);
   if(path==="/pay/zpay-return"&&request.method==="GET"&&ready(env)&&new URL(request.url).searchParams.has("sign")){
    const payment=paymentRuntime({db:database(env),userId});
    ctx.waitUntil(payment.notify(request.url,env.ZPAY_KEY).catch(()=>console.warn("ZPAY signed return could not complete")));
@@ -141,7 +141,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"storefront-air-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"storefront-air-v2"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

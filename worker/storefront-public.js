@@ -1,10 +1,10 @@
 const endpoints = {
-  '/api/storefront/categories': { path: 'categories?select=*&order=sort_order', ttl: 60 },
-  '/api/storefront/catalog': {
+  '/api/zpay/storefront/categories': { path: 'categories?select=*&order=sort_order', ttl: 60 },
+  '/api/zpay/storefront/catalog': {
     path: 'products?select=*&is_active=eq.true&parent_code=is.null&order=sort_order',
     ttl: 20,
   },
-  '/api/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 15, method: 'POST' },
+  '/api/zpay/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 15, method: 'POST' },
 };
 
 export async function storefrontPublic(request, context, origin, publishableKey) {
