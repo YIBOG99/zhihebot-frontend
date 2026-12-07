@@ -1073,3 +1073,65 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* QUANTUM CORE — visual-only layer. Keep cashier semantic colors and business flows intact. */
+:root, .storefront-shell {
+  --background:#080710; --surface:#100e1c; --surface-2:#18142a; --surface-3:#25203a;
+  --foreground:#f3f0fc; --muted:#a19bb8; --muted-foreground:#aaa5be;
+  --primary:#a78bfa; --primary-hover:#c4b5fd; --primary-foreground:#10091d;
+  --neon-cyan:#67e8f9; --neon-violet:#c084fc; --accent:#c4b5fd;
+  --border:rgba(170,145,245,.22); --input:#19152a; --ring:#a78bfa;
+  --card:#12101e; --card-solid:#12101e; --card-foreground:#f3f0fc;
+  --popover:#151123; --popover-foreground:#f3f0fc;
+  --glow-band:linear-gradient(115deg,#67e8f9,#a78bfa 45%,#d946ef);
+}
+.storefront-shell { background:radial-gradient(ellipse at 50% 0,rgba(99,56,190,.15),transparent 45rem),var(--background); }
+.storefront-shell .header-glow { background:rgba(12,10,22,.94); border-color:rgba(167,139,250,.25); }
+.storefront-shell .header-glow::after { background:linear-gradient(90deg,transparent,#6d4cd1,#67e8f9,#9c4dcc,transparent); opacity:.65; }
+.storefront-shell .nav-pill:hover,.storefront-shell .mobile-nav-pill:hover { color:#e9d5ff; background:#211831; }
+.quantum-home .quantum-hero { isolation:isolate; background:radial-gradient(ellipse at 50% 75%,#23143d 0,transparent 66%),#090810; }
+.quantum-grid { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:-1; perspective:390px; }
+.quantum-floor { position:absolute; left:-65%; right:-65%; top:57%; height:120%; transform-origin:50% 0; transform:rotateX(57deg); background-image:linear-gradient(rgba(167,139,250,.23) 1px,transparent 1px),linear-gradient(90deg,rgba(167,139,250,.23) 1px,transparent 1px); background-size:44px 44px; mask-image:linear-gradient(transparent,black 14%,black 68%,transparent); animation:quantum-grid-travel 5s linear infinite; }
+.quantum-horizon { position:absolute; left:0; right:0; top:57%; height:2px; background:linear-gradient(90deg,transparent,#f472b6,#a78bfa,transparent); box-shadow:0 0 34px 7px rgba(217,70,239,.24); opacity:.66; }
+.quantum-grid::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(0deg,transparent 0 5px,rgba(167,139,250,.025) 6px 7px); }
+@keyframes quantum-grid-travel { to { background-position:0 44px,0 0; } }
+.quantum-glitch { position:relative; display:inline-block; max-width:100%; }
+.quantum-glitch::before,.quantum-glitch::after { content:attr(data-text); position:absolute; inset:0; pointer-events:none; opacity:0; color:#67e8f9; text-shadow:2px 0 #67e8f9; clip-path:inset(42% 0 40% 0); animation:quantum-glitch 7s infinite; }
+.quantum-glitch::after { color:#e879f9; text-shadow:-2px 0 #e879f9; clip-path:inset(67% 0 19% 0); animation:quantum-glitch-alt 7s infinite; }
+@keyframes quantum-glitch { 0%,91%,96%,100% { opacity:0;transform:none; } 92% { opacity:.85;transform:translateX(-3px); } 94% { opacity:.65;transform:translateX(3px); } }
+@keyframes quantum-glitch-alt { 0%,91%,96%,100% { opacity:0;transform:none; } 92% { opacity:.65;transform:translateX(3px); } 94% { opacity:.8;transform:translateX(-2px); } }
+.storefront-shell .hero-gradient-text { background-image:linear-gradient(105deg,#e9d5ff,#a78bfa 50%,#67e8f9); }
+.storefront-shell .home-primary-btn,.quantum-notice .quantum-notice-confirm { background:linear-gradient(105deg,#a78bfa,#7338ef); color:white; border:1px solid rgba(216,180,254,.35); box-shadow:0 6px 24px rgba(124,58,237,.25); }
+.storefront-shell .home-secondary-btn,.storefront-shell .category-chip { background:rgba(23,18,39,.84); color:#e3dcfa; border:1px solid rgba(167,139,250,.23); }
+.storefront-shell .product-card,.storefront-shell .guide-card { background:linear-gradient(150deg,#19142a,#100e1b 65%); border-color:rgba(167,139,250,.22); box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 8px 24px rgba(0,0,0,.18); }
+@media (hover:hover) { .storefront-shell .product-card:hover,.storefront-shell .guide-card:hover { border-color:#a78bfa; box-shadow:0 12px 36px rgba(99,55,190,.22); } }
+.storefront-shell :is(a,button,input,select,textarea):focus-visible { outline:2px solid #67e8f9; outline-offset:3px; }
+.storefront-shell .cashier-light :is(a,button,input,select,textarea):focus-visible { outline-color:#2563eb; }
+/* Scroll-linked reveal only on product cards; never hide content on unsupported browsers. */
+@supports (animation-timeline:view()) {
+ @media (prefers-reduced-motion:no-preference) {
+  .quantum-cascade > .product-card { animation:quantum-cascade-in linear both; animation-timeline:view(); animation-range:entry 0% entry 60%; }
+ }
+}
+@keyframes quantum-cascade-in { from { opacity:.45; translate:0 24px; } to { opacity:1; translate:0 0; } }
+/* Reference-inspired notice: circular neon mark, cyan official block, rose warning, single-column links. */
+.popup-holo-panel.quantum-notice { width:min(94vw,440px); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding:clamp(14px,4vw,24px); border-radius:20px; border:1px solid rgba(167,139,250,.35); background:radial-gradient(ellipse at 50% 0,rgba(95,45,154,.25),transparent 36%),linear-gradient(160deg,#171225,#0c0b14 65%); box-shadow:0 0 0 1px rgba(103,232,249,.06),0 16px 64px rgba(0,0,0,.55); }
+.quantum-notice .quantum-notice-brand { margin-top:4px; border-radius:50%; padding:3px; background:conic-gradient(#67e8f9,#a78bfa,#f472b6,#67e8f9); box-shadow:0 0 20px #9d67dc66; }
+.quantum-notice .quantum-notice-title { color:#a5f3fc; text-shadow:0 0 18px rgba(103,232,249,.22); }
+.quantum-notice .quantum-notice-info { border:1px solid rgba(34,211,238,.15); border-left:3px solid #22d3ee; background:#0f202b; box-shadow:inset 5px 0 12px -8px #67e8f9; }
+.quantum-notice .quantum-notice-info .text-primary { color:#67e8f9; }
+.quantum-notice .quantum-notice-warning { border:1px solid rgba(244,114,182,.17); border-left:3px solid #f472b6; background:#281526; }
+.quantum-notice .quantum-notice-warning .text-danger { color:#fda4c8; }
+.quantum-notice .quantum-notice-links { display:flex; flex-direction:column; gap:8px; }
+.quantum-notice .quantum-notice-link { min-height:44px; border:1px solid rgba(167,139,250,.24); background:rgba(9,8,16,.52); }
+.quantum-notice .quantum-notice-link:hover { border-color:#a78bfa; background:#211631; }
+.quantum-notice-icon { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; color:#c4b5fd; }
+.quantum-notice .quantum-notice-snooze { border:0; background:transparent; }
+@media (max-width:767px) {
+ .quantum-floor { background-size:34px 34px; animation-name:quantum-grid-mobile; }
+ .quantum-home .quantum-hero h1 { font-size:clamp(30px,8.5vw,44px); }
+ .quantum-notice-backdrop { backdrop-filter:blur(5px); }
+}
+@keyframes quantum-grid-mobile { to { background-position:0 34px,0 0; } }
+@media (prefers-reduced-motion:reduce) { .quantum-floor,.quantum-glitch::before,.quantum-glitch::after,.quantum-cascade > .product-card { animation:none!important; } .quantum-glitch::before,.quantum-glitch::after { opacity:0; } }
