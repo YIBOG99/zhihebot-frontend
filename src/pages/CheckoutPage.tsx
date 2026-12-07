@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { availableCheckoutChannels, checkoutChannelFee, checkoutPaymentAttempt, checkZpayStatus, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate } from '@tanstack/react-router';
+import { useParams, Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ChevronRight, Copy, Check, Loader2, QrCode, Wallet, Coins, MessageCircle, TimerOff, ShieldCheck, RefreshCw, PiggyBank } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
@@ -46,7 +46,8 @@ export function CheckoutPage() {
   /** 我的钱包余额（仅登录时拉取；余额支付按钮与不足提示都靠它） */
   const { data: wallet } = useMyWallet(Boolean(user));
 
-  const [quantity, setQuantity] = useState(1);
+  const { qty } = useSearch({ from: '/_layout/checkout/$id' });
+  const [quantity, setQuantity] = useState(qty ?? 1);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [lookupPw, setLookupPw] = useState('');

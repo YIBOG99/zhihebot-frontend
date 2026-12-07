@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
@@ -10,6 +11,7 @@ import { formatYuan } from '@/lib/utils';
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
 export function ProductDetailPage() {
+  const [quantity, setQuantity] = useState(1);
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: product, isLoading } = useProduct(id);
   const { data: categories = [] } = useCategories();
@@ -55,19 +57,20 @@ export function ProductDetailPage() {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-          {/* Left: cover */}
+        <div className="product-detail-grid grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-7">
           <div className="min-w-0">
-            <div className="product-media">
+            <div className="product-media product-cover">
               <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
                 onError={(event) => {
                   const image = event.currentTarget;
                   if (image.getAttribute('src') !== PRODUCT_PLACEHOLDER) image.src = PRODUCT_PLACEHOLDER;
                 }} />
             </div>
+            <OrderFlowPanel />
           </div>
 
           <div className="min-w-0">
+            <section className="experience-panel product-purchase">
             {product.badge && (
               <span className="mb-3 inline-block rounded-full bg-surface-3 px-3 py-1 text-xs text-muted-foreground">{product.badge}</span>
             )}
@@ -76,9 +79,9 @@ export function ProductDetailPage() {
             {product.subtitle && <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{product.subtitle}</p>}
 
             {/* Price box */}
-            <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-5">
+            <div className="product-price-box mt-5 rounded-xl border border-primary/20 p-4">
               <div className="flex items-end gap-3">
-                <div className="price-tag text-4xl">
+                <div className="price-tag experience-accent text-4xl">
                   <span className="currency">¥</span>
                   <span>{formatYuan(product.price)}</span>
                 </div>
@@ -109,20 +112,32 @@ export function ProductDetailPage() {
                 </div>
               </section>
             )}
-            {/* CTA */}
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/checkout/$id" params={{ id: product.id }}
-                className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">购买数量</span>
+              <div className="product-stepper" role="group" aria-label="购买数量">
+                <button type="button" aria-label="减少数量" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
+                <output aria-live="polite">{quantity}</output>
+                <button type="button" aria-label="增加数量" disabled={quantity >= 10} onClick={() => setQuantity(quantity + 1)}>+</button>
+              </div>
+            </div>
+            <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-border pt-4 text-sm">
+              <span className="text-muted-foreground">商品小计</span>
+              <strong className="experience-accent text-xl">¥{formatYuan(Number(product.price) * quantity)}</strong>
+            </div>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
+              <Link to="/checkout/$id" params={{ id: product.id }} search={{ qty: quantity }}
+                className="btn-sheen inline-flex justify-center items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
                 <ShoppingCart size={16} /> 立即下单
               </Link>
-              <Link to="/tutorials"
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
-                查看激活教程
+              <Link to="/orders/lookup"
+                className="inline-flex justify-center items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+                查询订单
               </Link>
             </div>
 
-            {/* Clause blocks */}
-            <div className="mt-10">
+            </section>
+
+            <div className="mt-5">
               <ClauseBlocks product={product} />
               {product.faq?.length > 0 && (
                 <section className="mt-5 space-y-2">
@@ -139,7 +154,6 @@ export function ProductDetailPage() {
           </div>
         </div>
 
-        <OrderFlowPanel />
 
         {/* Related products */}
         {category && (

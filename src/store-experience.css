@@ -477,3 +477,28 @@
     backdrop-filter: blur(12px) saturate(135%);
   }
 }
+
+.storefront-shell .product-detail-grid .order-flow-panel { margin-top: .9rem; }
+.storefront-shell .product-detail-grid .product-cover {
+  width: 100%;
+  border-radius: 1.15rem;
+}
+.storefront-shell .product-detail-grid .product-cover > img { width: 100%; height: auto; }
+.storefront-shell .product-price-box {
+  background: radial-gradient(ellipse at 10% 15%, #5350a73a, transparent 75%), #111328a6;
+  box-shadow: inset 0 1px #a3a6fa28;
+}
+.product-stepper {
+  display: inline-grid;
+  grid-template-columns: 2.5rem 2.4rem 2.5rem;
+  align-items: center;
+  justify-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--input);
+  font-variant-numeric: tabular-nums;
+}
+.product-stepper button { width: 100%; height: 2.5rem; font-size: 1.1rem; }
+.product-stepper button:hover:enabled { background: var(--surface-3); }
+.product-stepper button:disabled { opacity: .4; }

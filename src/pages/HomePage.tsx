@@ -43,8 +43,7 @@ export function HomePage() {
   const stats = [
     { label: '上架商品', value: metrics?.active_products },
     { label: '可用库存', value: settings ? stockLabel : undefined },
-    { label: '累计成交订单', value: metrics ? metrics.completed_orders + (metrics.display_sales_base ?? 0) : undefined,
-      description: metrics?.display_sales_base ? '含展示销量基数' : undefined },
+    { label: '累计成交订单', value: metrics?.completed_orders },
   ];
 
   const hot = products.filter((p) => p.is_hot).slice(0, 3);
@@ -97,11 +96,10 @@ export function HomePage() {
           </div>
         </div>
         <dl className="home-stats relative mx-auto grid max-w-7xl grid-cols-3 gap-2 px-5 pb-8 sm:gap-4 sm:px-6 lg:px-8">
-          {stats.map(({ label, value, description }) => (
+          {stats.map(({ label, value }) => (
             <div className="home-stat" key={label}>
               <dt>{label}</dt>
               <dd>{typeof value === 'number' ? value.toLocaleString('zh-CN') : value ?? '—'}</dd>
-              {description && <dd className="home-stat-description">{description}</dd>}
             </div>
           ))}
         </dl>

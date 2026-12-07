@@ -1,3 +1,4 @@
+import { STORE_SUPPORT_CONTENT } from './store-support-content';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseUrl, projectUrlId, supabaseConfigured } from '@/supabase/client';
 import type { Category, Product, ContentRow, FaqRow, SiteSettings, PaymentChannels, BrandingConfig, DashboardData, BossSalesRow, ProductDraft, BlockedCustomer, SuspectBuyer, RateLimitWhitelistRow, RateLimitBlockRow } from './types';
@@ -476,7 +477,9 @@ export function useContents(kind?: ContentRow['kind']) {
   return useQuery({
     queryKey: ['contents', kind ?? 'all'],
     queryFn: async () => {
-      const local = kind ? DEMO_CONTENTS.filter((c) => c.kind === kind) : DEMO_CONTENTS;
+      const articles = [...STORE_SUPPORT_CONTENT, ...DEMO_CONTENTS.filter((item) =>
+        !STORE_SUPPORT_CONTENT.some((article) => article.slug === item.slug))];
+      const local = kind ? articles.filter((item) => item.kind === kind) : articles;
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return local;
       try {
         let q = supabase.from('contents').select('*').eq('published', true).order('sort_order');
@@ -498,7 +501,7 @@ export function useContent(slug: string) {
   return useQuery({
     queryKey: ['content', slug],
     queryFn: async () => {
-      const local = DEMO_CONTENTS.find((c) => c.slug === slug);
+      const local = STORE_SUPPORT_CONTENT.find((item) => item.slug === slug) ?? DEMO_CONTENTS.find((item) => item.slug === slug);
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return local;
       try {
         const { data, error } = await supabase.from('contents').select('*').eq('slug', slug).single();
