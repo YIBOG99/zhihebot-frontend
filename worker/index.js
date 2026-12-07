@@ -24,32 +24,101 @@ async function isAdmin(request) {
   return Array.isArray(result.data)&&result.data[0]?.role==="admin"?"OK":"ROLE_DENIED";
  }catch(e){return e?.name==="AbortError"?"EDGE_AUTH_TIMEOUT":"EDGE_AUTH_SERVICE_UNREACHABLE";}
 }
-function runtime(env) {
+function database(env) {
  const key=env.SUPABASE_SERVICE_ROLE_KEY?.trim();
  const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
- return paymentRuntime({
-  async db(path,body) {
-   const result=await readJson(SUPABASE_URL+"/rest/v1/"+path,{
-    method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),
+ return async (path,body) => {
+  const result=await readJson(SUPABASE_URL+"/rest/v1/"+path,{
+   method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),
+  });
+  if(!result.ok)throw new Error("STORE_DB_"+result.status);
+  return result.data;
+ };
+}
+
+async function userId(request) {
+ const authorization=request.headers.get("Authorization");
+ if(!authorization)return null;
+ const result=await readJson(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:PUBLIC_KEY,Authorization:authorization}});
+ return result.ok?result.data.id:null;
+}
+
+async function pushWecomOrders(db,orderId=null) {
+ const rows=await db("rpc/wecom_claim_new_orders",{_order_id:orderId});
+ await Promise.all(rows.map(async (order)=>{
+  let delivered=false;
+  try {
+   const url=new URL(order.webhook);
+   if(url.origin!=="https://qyapi.weixin.qq.com"||url.pathname!=="/cgi-bin/webhook/send"||
+      !/^[0-9a-f-]{36}$/i.test(url.searchParams.get("key")??"")||url.username||url.password)throw new Error();
+   const date=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",dateStyle:"short",timeStyle:"medium"}).format(new Date(order.created_at));
+   const response=await fetch(url,{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({msgtype:"text",text:{content:[
+     "智核商城 · 新订单",order.order_id,date,`${String(order.title??"").slice(0,200)} × ${order.quantity}`,
+     `订单金额 ¥${Number(order.amount).toFixed(2)}`,
+    ].join("\n")}}),
    });
-   if(!result.ok)throw new Error("ZPAY_DB_"+result.status);
-   return result.data;
-  },
-  async userId(request) {
-   const authorization=request.headers.get("Authorization");
-   if(!authorization)return null;
-   const result=await readJson(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:PUBLIC_KEY,Authorization:authorization}});
-   return result.ok?result.data.id:null;
-  },
- });
+   delivered=response.ok&&(await response.json()).errcode===0;
+  }catch {
+   console.warn("WeCom order notification will be retried");
+  }
+  await db("rpc/wecom_complete_order",{_order_id:order.order_id,_lease:order.lease,_delivered:delivered});
+ }));
+}
+
+async function createOrder(request,env,ctx) {
+ if(request.method!=="POST")return json({message:"请求方式无效"},405,{Allow:"POST"});
+ if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
+ if(!env.SUPABASE_SERVICE_ROLE_KEY?.trim())return json({message:"下单服务暂不可用"},503);
+ try {
+  const reader=request.body?.getReader();
+  let size=0;
+  const decoder=new TextDecoder();
+  let input="";
+  if(!reader)return json({message:"请检查下单信息"},400);
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   size+=value.byteLength;
+   if(size>8192){await reader.cancel();return json({message:"下单信息过长"},413);}
+   input+=decoder.decode(value,{stream:true});
+  }
+  const body=JSON.parse(input+decoder.decode());
+  const textFields=["_id","_product_id","_email","_phone","_lookup_hash","_note","_coupon"];
+  if(!body||!Number.isInteger(body._quantity)||!Number.isFinite(body._amount)||
+    textFields.some((field)=>body[field]!=null&&typeof body[field]!=="string")){
+   return json({message:"请检查下单信息"},400);
+  }
+  const buyer=await userId(request);
+  if(request.headers.has("Authorization")&&!buyer)return json({message:"登录已过期，请重新登录"},401);
+  const db=database(env);
+  const [order]=await db("rpc/create_order_from_worker",{
+   ...Object.fromEntries(textFields.map((field)=>[field,body[field]??null])),
+   _quantity:body._quantity,_amount:body._amount,_buyer:buyer,
+   _ip:request.cf?request.headers.get("CF-Connecting-IP"):null,
+   _country:request.cf?.country??null,_region:request.cf?.region??null,_city:request.cf?.city??null,
+  });
+  if(order?.ok)ctx.waitUntil(pushWecomOrders(db,order.order_id).catch(()=>console.warn("Order notification deferred")));
+  return json(order??{message:"下单服务暂不可用"},order?.ok?200:422);
+ }catch(error){
+  if(error instanceof SyntaxError)return json({message:"请检查下单信息"},400);
+  console.warn("Order service could not complete");
+  return json({message:"下单服务暂不可用，请稍后重试"},503);
+ }
 }
 
 export default {
  async scheduled(_event,env) {
-  if(ready(env))await runtime(env).sweep(env.ZPAY_KEY);
+  const db=database(env);
+  const jobs=[];
+  if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
+  if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(pushWecomOrders(db));
+  await Promise.allSettled(jobs);
  },
- async fetch(request,env) {
+ async fetch(request,env,ctx) {
   const path=new URL(request.url).pathname;
+  if(path==="/api/zpay/order")return createOrder(request,env,ctx);
   if(path==="/pay/quick"){
    if(request.method==="GET")return Response.redirect(new URL("/",request.url),302);
    return json({error:"USE_PRODUCT_CHECKOUT"},410);
@@ -59,7 +128,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"fresh-checkout-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"order-operations-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -93,7 +162,7 @@ export default {
    const pilot=start&&!active(env)&&ready(env)&&env.ZPAY_PILOT==="true"&&await isAdmin(request)==="OK";
    if(!ready(env)||(start&&!active(env)&&!pilot))return json({error:"PAYMENT_NOT_ENABLED"},503);
    try {
-    const payment=runtime(env);
+    const payment=paymentRuntime({db:database(env),userId});
     if(notify){
      const ok=await payment.notify(request.url,env.ZPAY_KEY);
      return new Response(ok?"success":"fail",{status:ok?200:400,headers:{"Cache-Control":"no-store","Content-Type":"text/plain"}});

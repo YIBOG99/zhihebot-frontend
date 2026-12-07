@@ -6,7 +6,7 @@ import { ProductCard } from '@/components/ProductCard';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
 import { formatYuan } from '@/lib/utils';
 
-const STOCK_LABEL: Record<string, string> = { many: '库存充足，可立即发货', some: '库存紧张，建议尽快下单', few: '仅剩少量，售完即止', out: '暂时缺货' };
+const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
 export function ProductDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -113,12 +113,10 @@ export function ProductDetailPage() {
             )}
             {/* CTA */}
             <div className="mt-8 flex flex-wrap gap-3">
-              {product.stock_level === 'out' ? (
-                <button type="button" disabled className="rounded-xl border border-border px-8 py-3.5 text-sm text-muted-foreground">暂时缺货</button>
-              ) : <Link to="/checkout/$id" params={{ id: product.id }}
+              <Link to="/checkout/$id" params={{ id: product.id }}
                 className="btn-sheen inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
                 <ShoppingCart size={16} /> 立即下单
-              </Link>}
+              </Link>
               <Link to="/tutorials"
                 className="inline-flex items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
                 查看激活教程

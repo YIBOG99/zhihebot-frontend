@@ -228,21 +228,7 @@ export function AnnouncementConfigCard() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className={labelCls}>确认按钮文案</label>
-            <input className={inputCls} value={cfg.cta_label ?? ''} onChange={(e) => set('cta_label', e.target.value)} placeholder="好的，我知道了" />
-          </div>
-          <div>
-            <label className={labelCls}>勾选框文案</label>
-            <input className={inputCls} value={cfg.snooze_label ?? ''} onChange={(e) => set('snooze_label', e.target.value)} placeholder="24 小时内不再提醒" />
-          </div>
-          <div>
-            <label className={labelCls}>静默时长（小时）</label>
-            <input className={inputCls} type="number" min={1} max={720} value={cfg.snooze_hours ?? 24}
-              onChange={(e) => set('snooze_hours', Number(e.target.value))} />
-          </div>
-        </div>
+
       </div>
 
       <button onClick={save} disabled={saving}

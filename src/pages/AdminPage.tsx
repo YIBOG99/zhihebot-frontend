@@ -16,7 +16,7 @@ import { BlocklistPanel } from '@/components/admin/BlocklistPanel';
 import { RateLimitPanel } from '@/components/admin/RateLimitPanel';
 import { useAdminDashboard, callOrderRpc, useInvalidateShop, toProductDraft, emptyProductDraft, genProductId, blockCustomer, unblockCustomer, useBlockedCustomers, useSuspectBuyers, useInvalidateBlocklist } from '@/lib/queries';
 import { refundOrderToBalance } from '@/lib/wallet';
-import type { OrderRow, Product, CardSecretRow, Category, ProductDraft, BlockedCustomer, SuspectBuyer } from '@/lib/types';
+import type { OrderRow, OrderClientMeta, Product, CardSecretRow, Category, ProductDraft, BlockedCustomer, SuspectBuyer } from '@/lib/types';
 import { formatYuan } from '@/lib/utils';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
 
@@ -111,6 +111,47 @@ const TIME_RANGES = [
   { id: '7d', label: '近7天' },
   { id: '30d', label: '近30天' },
 ] as const;
+
+const ORDER_STATUS_LABEL: Record<string, string> = { pending_payment: '待付款', pay_processing: '扫码支付中', paid_pending_delivery: '核账中', completed: '已完成', closed: '已关闭' };
+const orderDate = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium',
+});
+const regionNames = new Intl.DisplayNames('zh-CN', { type: 'region' });
+
+function OrderAudit({ order, client }: {
+  order: Pick<OrderRow, 'created_at' | 'timeline' | 'status' | 'expires_at'>;
+  client?: OrderClientMeta | null;
+}) {
+  const events = [...(order.timeline ?? [])];
+  if (!events.some((event) => event.label === '客户提交订单')) {
+    events.push({ at: order.created_at, label: '订单创建' });
+  }
+  if (['pending_payment', 'pay_processing'].includes(order.status) &&
+      order.expires_at && new Date(order.expires_at).getTime() <= Date.now()) {
+    events.push({ at: order.expires_at, label: '支付时限已过，尚未确认到账' });
+  }
+  events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const country = client?.country;
+  return (
+    <details className="mt-3 rounded-lg border border-border p-3 text-xs">
+      <summary className="cursor-pointer font-medium">下单 IP 和行为时间线</summary>
+      <dl className="mt-2 space-y-1 text-muted-foreground">
+        <div><dt className="inline">下单 IP </dt><dd className="inline break-all font-mono">{client?.ip?.split('/')[0] || '未记录'}</dd></div>
+        <div><dt className="inline">IP 归属地 </dt><dd className="inline">{[
+          country && /^[A-Z]{2}$/.test(country) ? regionNames.of(country) : country, client?.region, client?.city,
+        ].filter(Boolean).join(' / ') || '未记录'}</dd></div>
+      </dl>
+      <ol className="mt-3 space-y-2 border-l border-border pl-3">
+        {events.map(({ at, label }, i) => (
+          <li key={`${at}-${i}`} className="flex flex-wrap gap-x-3 gap-y-1">
+            <time dateTime={at} className="text-muted-foreground">{Number.isFinite(Date.parse(at)) ? orderDate.format(new Date(at)) : '时间未记录'}</time>
+            <span>{label}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
 
 function OrdersTab() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -289,7 +330,7 @@ function OrdersTab() {
   async function load() {
     setLoading(true);
     setErr(null);
-    let q = supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(100);
+    let q = supabase.from('orders').select('*,order_client_meta(ip,country,region,city)').order('created_at', { ascending: false }).limit(100);
     if (filter !== 'all') q = q.eq('status', filter);
     if (range !== 'all') {
       const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
@@ -307,7 +348,7 @@ function OrdersTab() {
     const { data, error } = await q;
     if (error) { console.error('[Admin orders] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
     else console.log('[Admin orders] loaded rows =', data?.length ?? 0);
-    setOrders((data ?? []) as OrderRow[]);
+    setOrders((data ?? []) as unknown as OrderRow[]);
     setLoading(false);
   }
   useEffect(() => { load(); }, [filter, range]);
@@ -429,7 +470,6 @@ function OrdersTab() {
     }
   }
 
-  const STATUS_LABEL: Record<string, string> = { pending_payment: '待付款', pay_processing: '扫码支付中', paid_pending_delivery: '核账中', completed: '已完成', closed: '已关闭' };
 
   /** 剩余支付时间 MM:SS（基于服务端 expires_at，本机时钟只算差值） */
   function remainText(expiresAt: string): string {
@@ -443,7 +483,7 @@ function OrdersTab() {
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed'].map((s) => (
             <button key={s} onClick={() => setFilter(s)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs transition-colors ${filter === s ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
-              {s === 'all' ? '全部' : STATUS_LABEL[s]}
+              {s === 'all' ? '全部' : ORDER_STATUS_LABEL[s]}
             </button>
           ))}
         </div>
@@ -535,7 +575,7 @@ function OrdersTab() {
                         {pendingUnblockKey === `unblock:${o.id}` ? '再点一次确认解除' : '解除拉黑'}
                       </button>
                     )}
-                    <span className="rounded-full bg-surface-3 px-2.5 py-1 text-xs text-muted-foreground">{STATUS_LABEL[o.status]}</span>
+                    <span className="rounded-full bg-surface-3 px-2.5 py-1 text-xs text-muted-foreground">{ORDER_STATUS_LABEL[o.status]}</span>
                     <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
                       支付：{o.payment_method ? (PAYMENT_LABEL[o.payment_method] || o.payment_method) : '未选择'}
                     </span>
@@ -591,7 +631,7 @@ function OrdersTab() {
                                   {' · '}{new Date(new Date(h.created_at).getTime() + 8 * 3600_000).toISOString().slice(5, 16).replace('T', ' ')}
                                 </span>
                                 <span className={`shrink-0 rounded-full px-2 py-0.5 ${unpaid ? 'bg-danger/15 font-medium text-danger' : 'bg-surface-3 text-muted-foreground'}`}>
-                                  {STATUS_LABEL[h.status]}
+                                  {ORDER_STATUS_LABEL[h.status]}
                                 </span>
                               </li>
                             );
@@ -604,6 +644,7 @@ function OrdersTab() {
                     )}
                   </div>
                 )}
+                <OrderAudit order={o} client={o.order_client_meta} />
               </li>
             );
           })}
@@ -858,6 +899,63 @@ function ProductsTab() {
   );
 }
 
+type CardOrder = Pick<OrderRow, 'id' | 'amount' | 'quantity' | 'status' | 'payment_method' |
+  'payment_ref' | 'contact_email' | 'contact_phone' | 'created_at' | 'timeline' | 'expires_at'> &
+  OrderClientMeta & { title: string | null; used_at: string | null };
+
+function CardOrderLookup() {
+  const [code, setCode] = useState('');
+  const [results, setResults] = useState<CardOrder[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+
+  async function search() {
+    setBusy(true);
+    setResults(null);
+    setError(false);
+    try {
+      const response = await supabase.rpc('admin_find_orders_by_card', { _code: code.trim() });
+      if (response.error) throw response.error;
+      setResults((response.data ?? []) as unknown as CardOrder[]);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="space-y-3 rounded-xl border border-border bg-card p-5" onSubmit={(event) => {
+      event.preventDefault();
+      if (code.trim() && !busy) void search();
+    }}>
+      <label htmlFor="issued-card-code" className="block text-sm font-semibold">卡密反查订单</label>
+      <div className="flex flex-wrap gap-2">
+        <input id="issued-card-code" autoComplete="off" spellCheck={false} maxLength={8192}
+          className="min-w-0 flex-1 rounded-lg border border-border bg-input px-3 py-2 font-mono text-sm"
+          placeholder="输入完整的已发卡密" value={code}
+          onChange={(event) => { setCode(event.target.value); setResults(null); setError(false); }} disabled={busy} />
+        <button type="submit" disabled={!code.trim() || busy}
+          className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-60">
+          {busy ? '查询中…' : '查询订单'}
+        </button>
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">查询失败，请重试。</p>}
+      {results?.length === 0 && <p role="status" className="text-sm text-muted-foreground">未找到这条卡密对应的已发货订单。</p>}
+      {results?.map((order) => (
+        <article key={order.id} className="rounded-lg border border-border p-3 text-sm">
+          <p className="font-mono text-xs text-muted-foreground">{order.id}</p>
+          <p>{order.title || '商品'} × {order.quantity} · {formatYuan(order.amount)} · {ORDER_STATUS_LABEL[order.status]}</p>
+          <p className="break-all text-xs text-muted-foreground">{[order.contact_email, order.contact_phone,
+            order.payment_method && (PAYMENT_LABEL[order.payment_method] ?? order.payment_method), order.payment_ref].filter(Boolean).join(' · ')}</p>
+          {order.used_at && <p className="text-xs text-muted-foreground">发卡时间 {orderDate.format(new Date(order.used_at))}</p>}
+          <OrderAudit order={order} client={order} />
+        </article>
+      ))}
+    </form>
+  );
+}
+
 /* ── Cards ── */
 function CardsTab() {
   const [cards, setCards] = useState<CardSecretRow[]>([]);
@@ -898,6 +996,7 @@ function CardsTab() {
 
   return (
     <div className="space-y-6">
+      <CardOrderLookup />
       {/* Import */}
       <div className="rounded-xl border border-border bg-card p-5">
         <p className="mb-3 text-sm font-semibold text-foreground">批量导入卡密</p>

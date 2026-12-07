@@ -146,7 +146,13 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
                 <label className={labelCls}>角标文案</label>
                 <input className={fieldCls} value={d.badge} onChange={(e) => set('badge', e.target.value)} placeholder="如 本周爆款" />
               </div>
-              <p className="self-end text-xs text-muted-foreground">库存按卡密库中的可用卡密自动更新。</p>
+              <label className={labelCls}>前台库存状态
+                <select className={fieldCls} value={d.stock_level} onChange={(e) => set('stock_level', e.target.value as ProductDraft['stock_level'])}>
+                  <option value="many">充足</option>
+                  <option value="few">少量</option>
+                  <option value="some">紧缺</option>
+                </select>
+              </label>
             </div>
             <div className="flex flex-wrap gap-5 pt-1">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">

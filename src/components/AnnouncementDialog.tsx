@@ -27,13 +27,10 @@ function iconOf(link: AnnouncementLink): LucideIcon {
 }
 
 /** 后台未配置时的兜底文案（取自站点品牌设置） */
-function withDefaults(cfg: AnnouncementConfig | undefined, brandName?: string): Required<Pick<AnnouncementConfig, 'title' | 'subtitle' | 'cta_label' | 'snooze_label' | 'snooze_hours'>> & AnnouncementConfig {
+function withDefaults(cfg: AnnouncementConfig | undefined, brandName?: string): Required<Pick<AnnouncementConfig, 'title' | 'subtitle'>> & AnnouncementConfig {
   return {
     title: cfg?.title?.trim() || brandName || '欢迎光临',
     subtitle: cfg?.subtitle?.trim() || '请认准官方网址，谨防假冒。',
-    cta_label: cfg?.cta_label?.trim() || '好的，我知道了',
-    snooze_label: cfg?.snooze_label?.trim() || '24 小时内不再提醒',
-    snooze_hours: cfg?.snooze_hours && cfg.snooze_hours > 0 ? cfg.snooze_hours : 24,
     ...cfg,
   };
 }
@@ -92,18 +89,24 @@ export function AnnouncementDialog() {
   const { data, isPending } = useSiteSettings();
   const pathname = useLocation({ select: (location) => location.pathname });
   const [open, setOpen] = useState(false);
-  const [snooze, setSnoozeChecked] = useState(false);
   const [qrLink, setQrLink] = useState<AnnouncementLink | null>(null);
 
-  // 设置到位后判定一次是否该弹；关闭弹窗不重置，避免同会话内反复打扰
+  const enabled = Boolean(data?.announcement && data.announcement.enabled !== false);
   useEffect(() => {
-    if (pathname !== '/') { setOpen(false); return; }
-    if (isPending || !data) return;
-    const cfg = data.announcement;
-    if (!cfg || cfg.enabled === false || isSnoozed()) return;
-    const timer = window.setTimeout(() => setOpen(true), 450);
-    return () => window.clearTimeout(timer);
-  }, [isPending, data, pathname]);
+    if (pathname !== '/' || !enabled || isPending) {
+      setOpen(false);
+      setQrLink(null);
+      return;
+    }
+    function show() { setOpen(!isSnoozed()); }
+    const timer = window.setTimeout(show, 450);
+    function onPageShow(event: PageTransitionEvent) { if (event.persisted) show(); }
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [isPending, enabled, pathname]);
 
   // 自绘遮罩没有 Radix 的 RemoveScroll，必须自己锁背景：
   // 否则顾客在弹窗里滑动会滚到公告背后的页面，关掉后停在莫名位置。
@@ -123,7 +126,7 @@ export function AnnouncementDialog() {
   const hasWarn = Boolean(cfg.warning_note?.trim());
 
   function confirm() {
-    if (snooze) setSnooze(cfg.snooze_hours ?? 24);
+    setSnooze(24);
     setOpen(false);
   }
 
@@ -182,14 +185,9 @@ export function AnnouncementDialog() {
             {/* 确认 */}
             <button onClick={confirm}
               className="quantum-notice-confirm mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover active:scale-[0.98] sm:mt-6 sm:px-5 sm:py-3.5">
-              <Check size={16} /> {cfg.cta_label}
+              <Check size={16} /> 24 小时内不再提醒
             </button>
 
-            <label className="quantum-notice-snooze mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground sm:mt-3 sm:gap-2.5 sm:px-4 sm:py-3 sm:text-sm">
-              <input type="checkbox" checked={snooze} onChange={(e) => setSnoozeChecked(e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-[oklch(0.72_0.22_292)]" />
-              {cfg.snooze_label}
-            </label>
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import type { Database, Json } from './types';
 type StoreDatabase = Database & {
   public: {
     Functions: {
+      admin_find_orders_by_card: { Args: { _code: string }; Returns: Json };
       fresh_order_lookup: {
         Args: { _order_id: string; _contact: string; _password_hash: string };
         Returns: Json;

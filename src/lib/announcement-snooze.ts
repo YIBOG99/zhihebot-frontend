@@ -1,5 +1,5 @@
 // 首页公告弹窗「N 小时内不再提醒」的本机记忆：只存一个到期时间戳，不含任何敏感信息
-const KEY = 'zh_announce_snooze_until';
+const KEY = 'zh_announce_snooze_24h_until';
 
 /** 读取静默到期时间戳；隐私模式或数据异常时按「未静默」处理 */
 function readUntil(): number | null {

@@ -4,7 +4,7 @@ import type { Product } from '@/lib/types';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
 import { formatYuan } from '@/lib/utils';
 
-const STOCK_LABEL: Record<string, string> = { many: '库存充足', some: '库存紧张', few: '仅剩少量', out: '缺货' };
+const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
 export function ProductCard({ product }: { product: Product }) {
   const discount = product.original_price && product.original_price > product.price
