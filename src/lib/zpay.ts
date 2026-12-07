@@ -1,0 +1,85 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuthSession } from '@/hooks/use-auth-session';
+import { supabase } from '@/supabase/client';
+import type { ChannelMeta, PayChannel } from '@/lib/pay-channels';
+
+const CHANNELS = { alipay: 'alipay1', alipay_qr: 'alipay2', wechat: 'wechat' } as const;
+const LOCKED_CHANNELS: Record<string, PayChannel> = {
+  zpay_alipay1: 'alipay', zpay_alipay2: 'alipay_qr', zpay_wechat: 'wechat',
+};
+
+export function useZpayEnabled() {
+  const { user } = useAuthSession();
+  const { data } = useQuery({
+    queryKey: ['zpay', 'enabled', user?.id],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch('/api/zpay/channels', {
+        headers: data.session ? { Authorization: `Bearer ${data.session.access_token}` } : undefined,
+        cache: 'no-store',
+      });
+      return response.ok && (await response.json()).enabled === true;
+    },
+    staleTime: 30_000,
+  });
+  return data === true;
+}
+
+export function lockedZpayChannel(method?: string | null) {
+  return method ? LOCKED_CHANNELS[method] : undefined;
+}
+
+export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
+  if (!zpay) return channels;
+  return channels.filter(({ id }) => id === 'balance' || Object.hasOwn(CHANNELS, id)).map(channel => {
+    if (channel.id === 'balance') return channel;
+    return {
+      ...channel,
+      label: channel.id === 'wechat' ? '微信支付' : channel.label,
+      badge: '自动核账',
+      desc: '跳转到支付平台，到账后自动处理订单。',
+    };
+  });
+}
+
+export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null) {
+  if (!Object.hasOwn(CHANNELS, channel)) throw new Error('该支付方式暂不可用');
+  const { data } = await supabase.auth.getSession();
+  const response = await fetch('/api/zpay/start', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
+    },
+    body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash }),
+    cache: 'no-store',
+  });
+  const checkout = await response.json();
+  if (!response.ok) {
+    throw new Error(checkout.error === 'PAYMENT_CHANNEL_LOCKED'
+      ? '此订单已绑定支付通道，请使用原通道继续支付。'
+      : checkout.error === 'ORDER_UNAVAILABLE'
+        ? '订单已失效或无法使用此通道，请查单核实。'
+        : '支付暂不可用，请稍后重试。');
+  }
+  if (checkout.method !== 'POST' || checkout.action !== 'https://zpayz.cn/submit.php' ||
+      !checkout.fields || !/^[0-9]{32}$/.test(checkout.fields.out_trade_no)) {
+    throw new Error('未能打开支付平台，请稍后重试。');
+  }
+  try {
+    sessionStorage.setItem('zpay:' + checkout.fields.out_trade_no, orderNo);
+  } catch { /* The return page still works without browser storage. */ }
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = checkout.action;
+  for (const [name, value] of Object.entries(checkout.fields)) {
+    if (typeof value !== 'string') continue;
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  form.submit();
+}

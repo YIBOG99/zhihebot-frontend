@@ -1,0 +1,46 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+
+export const Route = createFileRoute('/_layout/pay/zpay-return')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    out_trade_no: typeof search.out_trade_no === 'string' && /^[0-9]{32}$/.test(search.out_trade_no)
+      ? search.out_trade_no : '',
+  }),
+  component: ZpayReturn,
+});
+
+function ZpayReturn() {
+  const { out_trade_no: providerOrder } = Route.useSearch();
+  const { data: state } = useQuery({
+    queryKey: ['zpay', 'status', providerOrder],
+    enabled: !!providerOrder,
+    queryFn: async () => {
+      const response = await fetch('/api/zpay/status?out_trade_no=' + providerOrder, { cache: 'no-store' });
+      if (!response.ok) throw new Error('订单状态暂不可用');
+      return (await response.json()).state as string;
+    },
+    refetchInterval: ({ state }) => state.data === 'settled' || state.data === 'review' ? false : 5000,
+  });
+  let order: string | undefined;
+  try { order = sessionStorage.getItem('zpay:' + providerOrder) ?? undefined; } catch { /* optional */ }
+  const heading = !providerOrder ? '查询付款结果' : state === 'settled' ? '支付成功'
+    : state === 'paid' ? '已确认收款，等待交付' : state === 'review' ? '订单需要人工复核' : '核账中';
+  return (
+    <section className="mx-auto max-w-lg px-4 py-16">
+      <div className="rounded-2xl border border-border bg-card p-8 text-center">
+        <h1 className="text-xl font-bold">{heading}</h1>
+        {order && <p className="mt-2 font-mono text-sm">{order}</p>}
+        <p className="mt-3 text-sm text-muted-foreground">
+          {state === 'settled' ? '请查看订单交付结果。'
+            : state === 'review' ? '请凭商城订单号联系客服核实。'
+            : providerOrder ? '商城正在等待支付平台确认。如果已经付款，请勿重复支付。'
+            : '请使用商城订单号查看付款和发货状态。'}
+        </p>
+        <Link to="/orders/lookup" search={{ order } as never}
+          className="mt-6 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">
+          查看订单
+        </Link>
+      </div>
+    </section>
+  );
+}

@@ -1,3 +1,4 @@
+import { checkoutChannels, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Copy, Check, Loader2, QrCode, Wallet, Coins, MessageCircle, TimerOff, ShieldCheck, RefreshCw, PiggyBank } from 'lucide-react';
@@ -187,9 +188,10 @@ export function CheckoutPage() {
   // 支付方式以店主在「后台 → 支付设置」配置的真实收款通道为准。
   // 商品 payment_methods 仅是历史商品级勾选记录，不应再把店主已配置的支付宝2/3、微信或 USDT 隐藏掉。
   // 余额仍只对登录用户开放，且充值订单不能用余额支付；未配置的外部通道不会显示。
-  const configuredChannels = PAY_CHANNELS.filter((c) => {
+  const zpay = useZpayEnabled();
+  const configuredChannels = checkoutChannels(PAY_CHANNELS, zpay).filter((c) => {
     if (c.id === 'balance' && (!user || isRecharge)) return false;
-    return isChannelConfigured(c.id, settings?.payment);
+    return zpay || isChannelConfigured(c.id, settings?.payment);
   });
   const pickableChannels = configuredChannels;
   const hasExternalPaymentChannels = configuredChannels.some((c) => c.id !== 'balance');
@@ -325,12 +327,15 @@ export function CheckoutPage() {
     // 与其他人工核账通道一样，调用服务端 RPC 记录 payment_method 后再展示地址。
     setSwitching(true);
     try {
+      if (zpay) { await openZpay(c, result.orderNo, orderPwHash); return; }
       const r = await switchOrderChannel(result.orderNo, c, orderPwHash);
       console.log('[Checkout] switch channel', { order: result.orderNo, channel: c, ok: r.ok, amount: r.amount, msg: r.message });
       if (!r.ok) { toast.error(r.message); return; }
       setResult({ orderNo: result.orderNo, amount: r.amount || result.amount });
       setPayChannel(c);
       scrollToTopNow();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '支付暂不可用');
     } finally {
       setSwitching(false);
     }

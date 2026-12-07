@@ -142,6 +142,9 @@ export function feeSuffixOf(id: PayChannel, rate: number): string {
  * 商品详情页的「支持支付方式」区块已按用户要求删除，此处仅供后台/其他只读场景使用。
  */
 export const PAYMENT_LABEL: Record<string, string> = {
+  zpay_alipay1: '支付宝1',
+  zpay_alipay2: '支付宝2',
+  zpay_wechat: '微信支付',
   balance: '账户余额支付',
   alipay: '支付宝1',
   alipay_online: '支付宝1',

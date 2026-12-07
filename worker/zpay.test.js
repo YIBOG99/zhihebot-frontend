@@ -54,3 +54,64 @@ test('hosted checkout signs fixed channel and amount without exposing key',async
  }
  await assert.rejects(buildHostedCheckout({channel:'other',orderNo:'123',name:'商品',amount:'1.00'},'fixture-secret',md5));
 });
+
+test('hosted payment binds only database amounts and does not settle on callback alone', async () => {
+ const { paymentRuntime } = await import('./zpay-runtime.js');
+ const key = 'fixture-secret';
+ const orderNo = '20261207000123456789012345678901';
+ const attempt = { provider_order_no: orderNo, channel: 'alipay2', amount: '12.34', state: 'created' };
+ const evidence = { code: 1, status: 1, pid: PID, type: 'alipay', param: 'alipay2', out_trade_no: orderNo, trade_no: 'fixture-trade', money: '12.34' };
+ const writes = [];
+ let answer = { ...evidence, status: 0 };
+ let reads = 0;
+ const runtime = paymentRuntime({
+  digest: md5,
+  userId: async () => 'verified-user',
+  query: async () => answer,
+  db: async (path, body) => {
+   if (path.startsWith('zpay_transactions?')) { reads++; return [attempt]; }
+   if (path.endsWith('start_hosted_checkout')) {
+    assert.deepEqual(body, { _order_id: 'ZH20261207ABCDEF', _channel: 'alipay2', _user_id: 'verified-user', _lookup_hash: null });
+    return { ...attempt, name: '测试商品' };
+   }
+   writes.push([path, body]);
+   if (path.endsWith('record_verified_payment')) {
+    attempt.state = 'paid';
+    attempt.provider_trade_no = body._trade_no;
+    return 'paid';
+   }
+   if (path.endsWith('fulfill_verified_checkout')) {
+    attempt.state = 'settled';
+    return 'settled';
+   }
+   throw Error(path);
+  },
+ });
+ const checkout = await runtime.start(new Request('https://zhihebot.shop/api/zpay/start', {
+  method: 'POST',
+  body: JSON.stringify({ channel: 'alipay2', orderNo: 'ZH20261207ABCDEF', amount: '0.01', cid: '25824' }),
+ }), key);
+ assert.equal(checkout.fields.money, '12.34');
+ assert.equal(checkout.fields.cid, '27251');
+ assert.equal(checkout.fields.param, 'alipay2');
+
+ const callback = { ...evidence, trade_status: 'TRADE_SUCCESS', sign_type: 'MD5' };
+ delete callback.code;
+ delete callback.status;
+ callback.sign = await sign(callback, key, md5);
+ const url = 'https://zhihebot.shop/api/zpay/notify?' + new URLSearchParams(callback);
+ assert.equal(await runtime.notify(url + '&money=0.01', key), false);
+ assert.equal(await runtime.notify(url.replace(callback.sign, '0'.repeat(32)), key), false);
+ assert.equal(reads, 0);
+ assert.equal(await runtime.notify(url, key), false);
+ answer = { ...evidence, param: 'alipay1' };
+ assert.equal(await runtime.notify(url, key), false);
+ answer = { ...evidence, trade_no: 'another-trade' };
+ assert.equal(await runtime.notify(url, key), false);
+ assert.equal(writes.length, 0);
+ answer = evidence;
+ assert.equal(await runtime.notify(url, key), true);
+ assert.equal(await runtime.status(orderNo), 'settled');
+ assert.equal(await runtime.notify(url, key), true);
+ assert.deepEqual(writes.map(([path]) => path), ['rpc/zpay_record_verified_payment', 'rpc/zpay_fulfill_verified_checkout']);
+});
