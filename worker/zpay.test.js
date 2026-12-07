@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID,validatePaidNotification } from './zpay.js';
+import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID,validatePaidNotification,buildHostedCheckout } from './zpay.js';
 const md5=async data=>createHash('md5').update(data).digest();
 test('canonical ASCII sorting and raw values',()=>assert.equal(signingText({z:'你好 & x',a:'1',empty:'',sign:'skip',sign_type:'MD5',b:'0'}),'a=1&b=0&z=你好 & x'));
 test('signature generation and tampering',async()=>{
@@ -45,4 +45,12 @@ test('paid callback must match trusted order, amount, merchant, type and transac
   assert.equal(await validatePaidNotification(changed,attempt,key,md5),false);
  }
  assert.equal(await validatePaidNotification({...fields,sign:'0'.repeat(32)},attempt,key,md5),false);
+});
+
+test('hosted checkout signs fixed channel and amount without exposing key',async()=>{
+ for(const channel of Object.keys(CHANNELS)){
+ const r=await buildHostedCheckout({channel,orderNo:'202612070001',name:'AI会员订阅',amount:'12.34'},'fixture-secret',md5);
+ assert.equal(r.action,'https://zpayz.cn/submit.php');assert.equal(r.method,'POST');assert.equal(r.fields.cid,CHANNELS[channel].cid);assert.equal(r.fields.money,'12.34');assert.equal(await verifySignature(r.fields,'fixture-secret',md5),true);assert.equal(JSON.stringify(r).includes('fixture-secret'),false);
+ }
+ await assert.rejects(buildHostedCheckout({channel:'other',orderNo:'123',name:'商品',amount:'1.00'},'fixture-secret',md5));
 });
