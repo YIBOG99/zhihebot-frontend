@@ -53,17 +53,17 @@ export function AdminPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center gap-2 py-3 sm:gap-4">
+          <nav aria-label="后台导航" className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap py-3 sm:gap-4">
             <span className="shrink-0 text-sm font-bold text-foreground">智核 · 后台</span>
             {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} onClick={() => setTab(id)}
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-all ${
                   tab === id ? 'bg-gradient-to-r from-primary to-neon-cyan font-semibold text-primary-foreground shadow-[0_0_14px_oklch(0.75_0.17_162/0.35)]' : 'text-muted-foreground hover:text-foreground hover:bg-surface-2'
                 }`}>
                 <Icon size={14} /> {label}
               </button>
             ))}
-          </div>
+          </nav>
         </div>
       </div>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
@@ -220,7 +220,7 @@ function OrdersTab() {
     }
   }
 
-  /** 「拉黑」两段式行内确认：第一次点击进入待确认态（3 秒有效），第二次才真正执行 */
+  /** 「拉黑」两段式行内确认：第一次点击进入待确认态（8 秒有效），第二次才真正执行 */
   function requestBlock(o: OrderRow) {
     if (acting) { console.log('[Admin orders] requestBlock 被 acting 拦截, order =', o.id); return; }
     const key = `block:${o.id}`;
@@ -384,7 +384,7 @@ function OrdersTab() {
     }
   }
 
-  /** 「关闭」两段式行内确认：第一次点击进入待确认态（3 秒有效），第二次点击才真正关单。
+  /** 「关闭」两段式行内确认：第一次点击进入待确认态（8 秒有效），第二次点击才真正关单。
    *  不再使用任何浮层弹窗——微信内置浏览器等内嵌环境里 Dialog 内点击不可靠。 */
   function requestClose(o: OrderRow) {
     if (acting) { console.log('[Admin orders] requestClose 被 acting 拦截, order =', o.id); return; }
@@ -402,7 +402,7 @@ function OrdersTab() {
     closeTimerRef.current = window.setTimeout(() => {
       setPendingCloseId((cur) => (cur === o.id ? null : cur));
       closeTimerRef.current = null;
-    }, 3000);
+    }, 8000);
   }
 
   async function doCloseOrder(orderId: string) {
@@ -524,7 +524,7 @@ function OrdersTab() {
             </li>
           )}
           {orders.map((o) => {
-            const canClose = o.status === 'pending_payment' && !o.zpay_transactions && !o.payment_method && !o.payment_ref && o.payment_status !== 'confirmed';
+            const canClose = o.status !== 'closed';
             const snap = o.product_snapshot as Record<string, unknown>;
             const blocked = isBlocked(o);
             const suspect = suspectOf(o);
@@ -610,12 +610,13 @@ function OrdersTab() {
                       </>
                     )}
                     <button type="button" onClick={() => requestClose(o)} disabled={!canClose || !!acting}
-                      title={!canClose ? '仅未进入支付流程的待付款订单可关闭' : undefined}
+                      title={!canClose ? '订单已关闭' : undefined}
                       className={`rounded-lg border border-border px-3 py-1.5 text-xs disabled:opacity-40 ${pendingCloseId === o.id ? 'text-danger' : 'text-muted-foreground'}`}>
-                      {pendingCloseId === o.id ? '再点一次确认关闭' : '关闭订单'}
+                      {pendingCloseId === o.id ? '确认强制关闭' : canClose ? '强制关闭' : '已关闭'}
                     </button>
                   </div>
                 </div>
+                {pendingCloseId === o.id && <p role="status" className="mt-2 text-xs text-warning">关闭会停止后续自动发货。已收款项如需退回，请另行处理退款。</p>}
                 <OrderCustomerActions order={o} reload={load} />
                 {o.card_secret && <p className="mt-2 font-mono text-xs text-success break-all">凭证：{o.card_secret}</p>}
                 {/* 行内历史订单面板：确认无误再拉黑（不使用浮层——微信浏览器里 Dialog 点击不可靠） */}

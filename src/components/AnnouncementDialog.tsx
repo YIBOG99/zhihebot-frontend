@@ -86,27 +86,46 @@ function LinkButton({ link, onQr }: { link: AnnouncementLink; onQr: (l: Announce
 
 /** 全站首页公告弹窗：内容全部来自 site_settings.announcement，店主后台可随时改 */
 export function AnnouncementDialog() {
-  const { data, isPending } = useSiteSettings();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const [open, setOpen] = useState(false);
-  const [qrLink, setQrLink] = useState<AnnouncementLink | null>(null);
+  const { pathname, href } = useLocation();
+  return pathname === '/' ? <HomeAnnouncement key={href} /> : null;
+}
 
-  const enabled = Boolean(data?.announcement && data.announcement.enabled !== false);
+const ANNOUNCEMENT_CACHE = 'zh_home_announcement';
+type CachedAnnouncement = { announcement: AnnouncementConfig | null; brandName?: string };
+
+function HomeAnnouncement() {
+  const { data } = useSiteSettings();
+  const [cached] = useState<CachedAnnouncement | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(ANNOUNCEMENT_CACHE) ?? 'null') as CachedAnnouncement | null;
+    } catch { return null; }
+  });
+  const [dismissed, setDismissed] = useState(isSnoozed);
+  const [mute, setMute] = useState(false);
+  const [qrLink, setQrLink] = useState<AnnouncementLink | null>(null);
+  const announcement = data ? data.announcement : cached?.announcement;
+  const brandName = data ? data.brand?.name : cached?.brandName;
+  const open = Boolean(announcement && announcement.enabled !== false && !dismissed);
+
   useEffect(() => {
-    if (pathname !== '/' || !enabled || isPending) {
-      setOpen(false);
+    if (!data) return;
+    try {
+      localStorage.setItem(ANNOUNCEMENT_CACHE, JSON.stringify({
+        announcement: data.announcement ?? null, brandName: data.brand?.name,
+      }));
+    } catch { /* Announcement remains available without storage. */ }
+  }, [data]);
+
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      setDismissed(isSnoozed());
+      setMute(false);
       setQrLink(null);
-      return;
     }
-    function show() { setOpen(!isSnoozed()); }
-    const timer = window.setTimeout(show, 450);
-    function onPageShow(event: PageTransitionEvent) { if (event.persisted) show(); }
     window.addEventListener('pageshow', onPageShow);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('pageshow', onPageShow);
-    };
-  }, [isPending, enabled, pathname]);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   // 自绘遮罩没有 Radix 的 RemoveScroll，必须自己锁背景：
   // 否则顾客在弹窗里滑动会滚到公告背后的页面，关掉后停在莫名位置。
@@ -119,15 +138,15 @@ export function AnnouncementDialog() {
     };
   }, [open, qrLink]);
 
-  if (!data) return null;
-  const cfg = withDefaults(data.announcement, data.brand?.name);
+  if (!announcement) return null;
+  const cfg = withDefaults(announcement, brandName);
   const links = (cfg.links ?? []).filter((l) => l.label.trim());
   const hasBlue = Boolean(cfg.official_url?.trim() || cfg.security_note?.trim());
   const hasWarn = Boolean(cfg.warning_note?.trim());
 
   function confirm() {
-    setSnooze(24);
-    setOpen(false);
+    if (mute) setSnooze(24);
+    setDismissed(true);
   }
 
   return (
@@ -182,10 +201,13 @@ export function AnnouncementDialog() {
               </div>
             )}
 
-            {/* 确认 */}
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" checked={mute} onChange={(event) => setMute(event.target.checked)} />
+              24 小时不显示
+            </label>
             <button onClick={confirm}
               className="quantum-notice-confirm mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover active:scale-[0.98] sm:mt-6 sm:px-5 sm:py-3.5">
-              <Check size={16} /> 24 小时内不再提醒
+              <Check size={16} /> 我知道了
             </button>
 
           </div>

@@ -973,6 +973,8 @@ body {
 }
 .popup-holo-backdrop { animation: notice-backdrop-in .32s ease-out both; }
 .popup-holo-panel { animation: notice-panel-in .55s cubic-bezier(.2,.85,.2,1) both; }
+.popup-holo-backdrop.quantum-notice-backdrop,
+.popup-holo-panel.quantum-notice { animation: none; }
 .popup-holo-panel button,
 .popup-holo-panel a {
   -webkit-tap-highlight-color: transparent;
