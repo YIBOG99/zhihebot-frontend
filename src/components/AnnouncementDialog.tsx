@@ -70,7 +70,7 @@ function LinkButton({ link, onQr }: { link: AnnouncementLink; onQr: (l: Announce
 /** 全站首页公告弹窗：内容全部来自 site_settings.announcement，店主后台可随时改 */
 export function AnnouncementDialog() {
   const { pathname, href } = useLocation();
-  return pathname === '/' ? <HomeAnnouncement key={href} /> : null;
+  return pathname === '/' ? <HomeAnnouncement key={href.split('#', 1)[0]} /> : null;
 }
 
 const ANNOUNCEMENT_CACHE = 'zh_home_announcement';
