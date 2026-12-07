@@ -7,7 +7,8 @@
     "dev": "vite --port 3015 --host 0.0.0.0 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 3015 --host 0.0.0.0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:payment": "node --test worker/zpay.test.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

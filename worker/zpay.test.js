@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID } from './zpay.js';
+const md5=async data=>createHash('md5').update(data).digest();
+test('canonical ASCII sorting and raw values',()=>assert.equal(signingText({z:'你好 & x',a:'1',empty:'',sign:'skip',sign_type:'MD5',b:'0'}),'a=1&b=0&z=你好 & x'));
+test('signature generation and tampering',async()=>{
+ const p={b:'2',a:'1',sign_type:'MD5'};
+ const key='fixture-secret';
+ p.sign=await sign(p,key,md5);
+ assert.equal(p.sign,createHash('md5').update('a=1&b=2'+key).digest('hex'));
+ assert.equal(await verifySignature(p,key,md5),true);
+ assert.equal(await verifySignature({...p,b:'3'},key,md5),false);
+});
+test('reject duplicate callback fields',()=>assert.throws(()=>parseNotification('https://example.com/?money=1&money=2')));
+test('amount cents exact',()=>{assert.equal(amountToCents('5.67'),567);assert.equal(amountToCents('0.01'),1);for(const v of ['0','1.001','1e2','-2','NaN'])assert.throws(()=>amountToCents(v));});
+test('fixed channel ids',()=>assert.deepEqual(Object.values(CHANNELS).map(c=>c.cid),['25824','27251','27730']));
+test('merchant query no secret returned',async()=>{
+ const r=await checkMerchant('fixture-key',async(url,opts)=>{
+  assert.equal(url.origin,'https://zpayz.cn');
+  assert.equal(url.searchParams.get('act'),'balance');
+  assert.equal(url.searchParams.get('pid'),PID);
+  assert.equal(opts.redirect,'error');
+  return Response.json({code:1,balance:'4.33',key:'fixture-key'});
+ });
+ assert.deepEqual(r,{ok:true});
+ assert.deepEqual(await checkMerchant(''),{ok:false,reason:'KEY_NOT_CONFIGURED'});
+ assert.deepEqual(await checkMerchant('fixture-key',async()=>Response.json({code:0,msg:'private'})),{ok:false,reason:'GATEWAY_REJECTED'});
+});
