@@ -15,10 +15,23 @@ export const PRODUCT_IMAGE_BUCKET_NAME = 'product-images';
 /** Deprecated alias retained for existing imports; this value is a bucket name, not a UUID. */
 export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 
+async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics'): Promise<T | undefined> {
+  if (!import.meta.env.PROD) return undefined;
+  try {
+    const response = await fetch(`/api/storefront/${resource}`, { signal: AbortSignal.timeout(5500) });
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      return await response.json() as T;
+    }
+  } catch { /* Fall back to the existing public Supabase read. */ }
+  return undefined;
+}
+
 export function useStoreMetrics() {
   return useQuery({
     queryKey: ['store-metrics'],
     queryFn: async () => {
+      const cached = await readPublicEdge<import('@/supabase/client').StoreMetrics>('metrics');
+      if (cached) return cached;
       const { data, error } = await supabase.rpc('store_public_metrics');
       if (error) throw error;
       return data;
@@ -376,6 +389,8 @@ export function useCategories() {
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return DEMO_CATEGORIES;
       try {
+        const cached = await readPublicEdge<Category[]>('categories');
+        if (cached) return cached;
         const { data, error } = await supabase.from('categories').select('*').order('sort_order');
         if (error) throw error;
         const remote = (data ?? []) as Category[];
@@ -395,6 +410,8 @@ export function useProducts(categorySlug?: string) {
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
       try {
+        const cached = await readPublicEdge<Product[]>('catalog');
+        if (cached) return categorySlug ? cached.filter((product) => product.category_slug === categorySlug) : cached;
         let q = supabase.from('products').select('*').eq('is_active', true).is('parent_code', null).order('sort_order');
         if (categorySlug) q = q.eq('category_slug', categorySlug);
         const { data, error } = await q;

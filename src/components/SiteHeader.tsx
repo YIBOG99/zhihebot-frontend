@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Menu, X, User, LogOut, LayoutDashboard, Search } from 'lucide-react';
-import { useCategories, useBranding } from '@/lib/queries';
+import { useCategories } from '@/lib/queries';
 import { BrandLogo, useBrandName } from '@/components/BrandLogo';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -21,7 +21,6 @@ export function SiteHeader() {
   const name = user ? accountDisplayName(user) : '';
   const adminState = useIsAdmin();
   const brandName = useBrandName();
-  const { tagline } = useBranding();
 
   function logout() {
     void supabase.auth.signOut();
@@ -29,14 +28,14 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-xl header-glow store-header">
+    <header className="sticky top-0 z-50 store-header">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
-          <BrandLogo size={48} rounded="lg" />
+          <BrandLogo size={42} rounded="full" className="store-brand-mark" />
           <span className="min-w-0">
             <span className="block truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">{brandName}</span>
-            <span className="mt-0.5 block truncate text-[9px] font-semibold uppercase tracking-[0.22em] text-muted-foreground sm:text-[10px]">
-              {tagline || 'PREMIUM DIGITAL GOODS · INSTANT DELIVERY'}
+            <span className="block text-[10px] font-medium tracking-[0.17em] text-muted-foreground sm:text-xs">
+              AI MEMBERSHOP
             </span>
           </span>
         </Link>
@@ -52,11 +51,11 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link to="/orders/lookup" className="hidden sm:flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-card">
+          <Link to="/orders/lookup" className="hidden lg:flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-card">
             <Search size={15} /> 查订单
           </Link>
           {user ? (
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden lg:flex items-center gap-2">
               {adminState === 'granted' && (
                 <Link to="/admin" title="管理后台" className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-2 text-sm font-medium text-primary hover:bg-primary/15 transition">
                   <LayoutDashboard size={14} /> 后台
@@ -69,7 +68,7 @@ export function SiteHeader() {
               <button onClick={logout} title="退出登录" className="rounded-full p-2 text-muted-foreground hover:bg-surface hover:text-danger transition"><LogOut size={15} /></button>
             </div>
           ) : (
-            <Link to="/login" className="hidden md:flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary-hover transition">
+            <Link to="/login" className="hidden lg:flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary-hover transition">
               <User size={15} /> 登录 / 注册
             </Link>
           )}

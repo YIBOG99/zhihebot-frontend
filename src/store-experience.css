@@ -355,3 +355,45 @@
   .storefront-shell .store-header > div:first-child { height: 3.9rem; }
   .storefront-shell .quantum-home .quantum-hero > div.relative { padding-block: 2.75rem 2rem; }
 }
+
+.storefront-shell {
+  --background: #090b16;
+  --experience-panel: linear-gradient(145deg, #1a1c33, #111627 72%, #17152b);
+  --experience-edge: linear-gradient(145deg, #495579, #292d4a 56%, #4f3778);
+  background: radial-gradient(ellipse at 78% 6rem, #25163d 0%, transparent 36rem), var(--background);
+}
+.storefront-shell .store-header {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.store-brand-mark { outline: 1px solid #7964a5; outline-offset: 2px; }
+.storefront-shell .store-mobile-menu {
+  background: #111322;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  margin-inline: 1rem;
+}
+.storefront-shell .quantum-home .quantum-hero {
+  background: radial-gradient(ellipse at 23% 26%, #19253d 0%, transparent 53%),
+    radial-gradient(ellipse at 79% 20%, #2c1949 0%, transparent 53%), #090b16;
+}
+.storefront-shell .quantum-home .hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .42rem .82rem;
+  border: 1px solid #7970b58c;
+  border-radius: 999px;
+  background: #221c37;
+  color: #d8c9ff;
+  font-size: .8125rem;
+  letter-spacing: .03em;
+}
+.storefront-shell .quantum-home .hero-kicker svg { color: #9ce0f4; }
+.storefront-shell .home-secondary-btn { background: #121225; }
+@media (max-width: 1023px) {
+  .home-hero-copy { margin-inline: auto; text-align: center; }
+  .home-hero-copy > :is(h1, p) { margin-inline: auto; }
+  .home-hero-copy > div:not(.hero-kicker) { justify-content: center; }
+}

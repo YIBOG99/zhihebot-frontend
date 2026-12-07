@@ -57,18 +57,18 @@ export function HomePage() {
         <div className="home-glow home-glow-a" />
         <div className="home-glow home-glow-b" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-16 sm:px-6 sm:pb-20 sm:pt-20 lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-24 lg:pt-24">
-          <div className="relative z-10 max-w-4xl">
+          <div className="relative z-10 max-w-4xl home-hero-copy">
             <div className="hero-kicker">
-              <span className="hero-kicker-dot" />
-              智核数字商品 · 全天候在线
+              <Zap size={14} aria-hidden="true" />
+              海外 AI 订阅正规渠道
             </div>
-            <h1 className="mt-5 max-w-4xl text-[42px] font-black leading-[1.08] tracking-[-0.045em] text-foreground sm:text-6xl lg:text-[76px]">
+            <h1 className="mt-5 max-w-4xl text-[clamp(2rem,8.8vw,2.75rem)] font-black leading-[1.08] tracking-[-0.045em] text-foreground sm:text-6xl lg:text-[76px]">
               <GlitchLine text="把数字好物，" />
               <br />
               <GlitchLine text="简单选、安心用。" gradient />
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg">
-              精选数字权益与实用工具，商品信息、库存、价格和订单状态清晰可查。轻松选购，付款后按商品交付规则快速获取。
+              浏览 AI 订阅与数字权益，查看价格、库存和交付说明。付款后可随时查单。
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
