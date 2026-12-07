@@ -91,3 +91,12 @@ export async function validatePaidNotification(fields,attempt,key,digest) {
  return await verifySignature(fields,key,digest);
  }catch{return false;}
 }
+
+// Official hosted checkout (submit.php). Only pass server-owned order data.
+export async function buildHostedCheckout({channel,orderNo,name,amount},key,digest) {
+ if(!Object.hasOwn(CHANNELS,channel)||typeof orderNo!=="string"||!/^[0-9]{1,32}$/.test(orderNo)||typeof name!=="string"||!name.trim()||Array.from(name).length>100)throw new Error("INVALID_PAYMENT_REQUEST");
+ const cents=amountToCents(amount);
+ const params={pid:PID,...CHANNELS[channel],out_trade_no:orderNo,name,money:(cents/100).toFixed(2),notify_url:"https://zhihebot.shop/api/zpay/notify",return_url:"https://zhihebot.shop/orders/lookup"};
+ params.sign=await sign(params,key,digest);params.sign_type="MD5";
+ return {action:GATEWAY+"/submit.php",method:"POST",fields:params};
+}
