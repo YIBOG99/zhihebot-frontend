@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
+import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
 import { ProductEditSheet } from '@/components/ProductEditSheet';
 import { WechatPayConfigCard } from '@/components/WechatPayConfigCard';
@@ -960,6 +961,7 @@ function CardsTab() {
 function PaymentsTab() {
   return (
     <div className="space-y-5">
+      <ZpayDiagnosticCard />
       <div className="rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold text-foreground">支付通道配置</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
