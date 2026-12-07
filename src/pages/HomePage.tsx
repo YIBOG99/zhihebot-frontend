@@ -6,9 +6,10 @@ import { ProductCard } from '@/components/ProductCard';
 
 function GlitchLine({ text, gradient = false }: { text: string; gradient?: boolean }) {
   return (
-    <span className="home-glitch-line">
+    <span className={gradient ? "home-glitch-line home-glitch-line-accent" : "home-glitch-line"}>
       <span className={gradient ? 'hero-gradient-text' : undefined}>{text}</span>
-      <span className="home-glitch-echo" aria-hidden="true">{text}</span>
+      <span className="home-glitch-echo home-glitch-echo-cyan" aria-hidden="true">{text}</span>
+      <span className="home-glitch-echo home-glitch-echo-violet" aria-hidden="true">{text}</span>
     </span>
   );
 }

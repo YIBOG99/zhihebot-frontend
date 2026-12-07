@@ -181,24 +181,78 @@
 }
 
 .home-glitch-line {
+  --glitch-delay: 0s;
+  --glitch-shift: clamp(7px, 1.4vw, 16px);
   position: relative;
   display: inline-block;
+  isolation: isolate;
 }
+.home-glitch-line-accent { --glitch-delay: .14s; }
 .home-glitch-echo {
   position: absolute;
   inset: 0;
-  color: #aaddff;
   opacity: 0;
   pointer-events: none;
-  text-shadow: -3px 0 #c4a2ff, 3px 0 #6ddcf2;
-  animation: home-title-signal 8s steps(1, end) infinite;
+  animation-duration: 5.6s;
+  animation-delay: var(--glitch-delay);
+  animation-iteration-count: infinite;
 }
-.home-glitch-line:has(.hero-gradient-text) .home-glitch-echo { animation-delay: .08s; }
+.home-glitch-echo-cyan {
+  color: #74e3ff;
+  animation-name: home-title-slice-cyan;
+}
+.home-glitch-echo-violet {
+  color: #d18aff;
+  animation-name: home-title-slice-violet;
+}
 
-@keyframes home-title-signal {
-  0%, 4%, 58%, 62%, 100% { opacity: 0; }
-  2%, 59% { opacity: .65; clip-path: inset(25% 0 55%); transform: translateX(3px); }
-  3%, 61% { opacity: .5; clip-path: inset(61% 0 17%); transform: translateX(-3px); }
+@keyframes home-title-slice-cyan {
+  0%, 10%, 100% {
+    opacity: 0;
+    clip-path: inset(66% 0 24%);
+    transform: translate(0);
+  }
+  6% {
+    opacity: 0;
+    clip-path: inset(66% 0 24%);
+    transform: translateX(calc(-1 * var(--glitch-shift)));
+    animation-timing-function: steps(1, end);
+  }
+  7% {
+    opacity: .88;
+    clip-path: inset(28% 0 59%);
+    transform: translateX(var(--glitch-shift));
+    animation-timing-function: steps(1, end);
+  }
+  8.5% {
+    opacity: .62;
+    clip-path: inset(64% 0 26%);
+    transform: translateX(calc(-.55 * var(--glitch-shift)));
+  }
+}
+@keyframes home-title-slice-violet {
+  0%, 10%, 100% {
+    opacity: 0;
+    clip-path: inset(28% 0 59%);
+    transform: translateX(0);
+  }
+  6% {
+    opacity: 0;
+    clip-path: inset(28% 0 59%);
+    transform: translateX(var(--glitch-shift));
+    animation-timing-function: steps(1, end);
+  }
+  7% {
+    opacity: .84;
+    clip-path: inset(64% 0 26%);
+    transform: translateX(calc(-1 * var(--glitch-shift)));
+    animation-timing-function: steps(1, end);
+  }
+  8.5% {
+    opacity: .58;
+    clip-path: inset(28% 0 59%);
+    transform: translateX(calc(.55 * var(--glitch-shift)));
+  }
 }
 
 .home-stat {
