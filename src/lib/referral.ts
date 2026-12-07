@@ -1,43 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
 // 邀请有礼：专属邀请码、待生效推荐人（本机暂存）、归因绑定与统计
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/supabase/client';
-import type { ProfileRow } from '@/lib/types';
-
-/** 奖励券（public.referral_rewards，RLS 只放行自己名下的行） */
-export interface ReferralReward {
-  id: string;
-  inviter_id: string;
-  invitee_id: string | null;
-  code: string;
-  amount: number;
-  min_amount: number;
-  status: 'available' | 'used';
-  created_at: string;
-  used_at: string | null;
-}
-
-export interface ReferralStats {
-  inviteCount: number;
-  availableCount: number;
-  availableAmount: number;
-  usedCount: number;
-  /** 累计消费返佣金额（granted 记录之和） */
-  totalCommission: number;
-  /** 返佣记录条数 */
-  commissionCount: number;
-}
-
-/** 我的返佣明细行（my_commission_records RPC，好友名已服务端脱敏） */
-export interface CommissionRecord {
-  id: string;
-  order_id: string;
-  friend_name: string | null;
-  product_title: string | null;
-  base_amount: number;
-  reward_amount: number;
-  status: 'granted' | 'capped';
-  created_at: string;
-}
 
 const PENDING_KEY = 'zh_ref_pending_v1';
 
@@ -113,7 +77,7 @@ export async function bindPendingReferral(): Promise<{ bound: boolean; message: 
     return { bound: false, message: '邀请码核销失败，请稍后重试' };
   }
   const row = firstRow<{ ok?: boolean; message?: string | null }>(data);
-  const ok = row?.ok !== false;
+  const ok = row?.ok === true;
   console.log('[referral] bind', { code, ok, message: row?.message });
   if (ok) clearPendingReferralCode();
   return { bound: ok, message: row?.message ?? (ok ? '邀请码已生效' : '邀请码未能生效') };
@@ -127,7 +91,7 @@ export async function bindReferralCode(code: string): Promise<{ bound: boolean; 
     return { bound: false, message: '提交失败，请稍后重试' };
   }
   const row = firstRow<{ ok?: boolean; message?: string | null }>(data);
-  const ok = row?.ok !== false;
+  const ok = row?.ok === true;
   if (ok) clearPendingReferralCode();
   return { bound: ok, message: row?.message ?? (ok ? '邀请码已生效' : '邀请码未能生效') };
 }
@@ -135,82 +99,42 @@ export async function bindReferralCode(code: string): Promise<{ bound: boolean; 
 export interface UseReferral {
   inviteCode: string | null;
   inviteCodeFailed: boolean;
-  stats: ReferralStats | null;
-  rewards: ReferralReward[];
-  commissions: CommissionRecord[];
+  stats: { inviteCount: number } | null;
   loading: boolean;
   refresh: () => void;
 }
 
-/** 个人中心的邀请数据：邀请码 + 统计 + 我的券列表 + 返佣明细 */
 export function useReferral(userId: string | null): UseReferral {
-  const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [inviteCodeFailed, setInviteCodeFailed] = useState(false);
-  const [stats, setStats] = useState<ReferralStats | null>(null);
-  const [rewards, setRewards] = useState<ReferralReward[]>([]);
-  const [commissions, setCommissions] = useState<CommissionRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [nonce, setNonce] = useState(0);
-  const refresh = useCallback(() => setNonce((n) => n + 1), []);
-
-  useEffect(() => {
-    if (!userId) { setInviteCode(null); setInviteCodeFailed(false); setStats(null); setRewards([]); setCommissions([]); setLoading(false); return; }
-    let alive = true;
-    setLoading(true);
-    void (async () => {
-      try {
-        const inviteResult = await fetchMyInviteCode();
-        if (!alive) return;
-        setInviteCode(inviteResult.code);
-        setInviteCodeFailed(inviteResult.failed);
-
-        const [{ data: sd, error: se }, { data: rd, error: re }, { data: cd, error: ce }] = await Promise.all([
-          supabase.rpc('my_referral_stats'),
-          supabase.from('referral_rewards').select('*').eq('inviter_id', userId).order('created_at', { ascending: false }),
-          supabase.rpc('my_commission_records'),
-        ]);
-        if (!alive) return;
-        if (se) console.error('[referral] my_referral_stats 失败:', se.code, se.message);
-        else {
-          const r = firstRow<{ invite_count?: number | string; available_count?: number | string; available_amount?: number | string; used_count?: number | string; total_commission?: number | string; commission_count?: number | string }>(sd);
-          const numberOrZero = (value: number | string | null | undefined) => {
-            const n = Number(value ?? 0);
-            return Number.isFinite(n) ? n : 0;
-          };
-          setStats({
-            inviteCount: numberOrZero(r?.invite_count),
-            availableCount: numberOrZero(r?.available_count),
-            availableAmount: numberOrZero(r?.available_amount),
-            usedCount: numberOrZero(r?.used_count),
-            totalCommission: numberOrZero(r?.total_commission),
-            commissionCount: numberOrZero(r?.commission_count),
-          });
-        }
-        if (re) console.error('[referral] 读取券列表失败:', re.code, re.message);
-        else setRewards((rd ?? []) as ReferralReward[]);
-        if (ce) console.error('[referral] my_commission_records 失败:', ce.code, ce.message);
-        else setCommissions(((Array.isArray(cd) ? cd : []) as unknown[]).filter((x) => (x as { ok?: boolean })?.ok !== false) as CommissionRecord[]);
-      } catch (err) {
-        console.error('[referral] 加载邀请数据时发生异常:', err);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-    return () => { alive = false; };
-  }, [userId, nonce]);
-
-  return { inviteCode, inviteCodeFailed, stats, rewards, commissions, loading, refresh };
+  const codeQuery = useQuery({
+    queryKey: ['my-invite-code', userId],
+    enabled: Boolean(userId),
+    queryFn: fetchMyInviteCode,
+  });
+  const statsQuery = useQuery({
+    queryKey: ['my-referral-stats', userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('my_referral_stats');
+      if (error) throw error;
+      const row = firstRow<{ invite_count?: number | string }>(data);
+      return { inviteCount: Number(row?.invite_count ?? 0) };
+    },
+  });
+  return {
+    inviteCode: codeQuery.data?.code ?? null,
+    inviteCodeFailed: codeQuery.isError || Boolean(codeQuery.data?.failed),
+    stats: statsQuery.data ?? null,
+    loading: codeQuery.isLoading,
+    refresh: () => { void codeQuery.refetch(); void statsQuery.refetch(); },
+  };
 }
 
-/** 分享链接：带 ?ref= 的首页地址，新用户打开即被归因 */
+/** 分享链接直达注册页，保留邀请参数。 */
 export function buildShareLink(inviteCode: string | null): string {
   if (!inviteCode) return '';
-  const base = `${window.location.origin}/`;
+  const base = `${window.location.origin}/register`;
   return `${base}?ref=${inviteCode}`;
 }
-
-/** 资料行扩展：邀请相关两列（ProfileRow 未覆盖时按需读取） */
-export type ProfileWithInvite = ProfileRow & { invite_code?: string | null; invited_by?: string | null };
 
 /** 结算页使用的可用奖励券（含门槛与面额，抵扣金额由服务端 order_create 复核） */
 export interface RewardCoupon {
@@ -251,12 +175,3 @@ export function pickBestCoupon(coupons: RewardCoupon[], total: number): RewardCo
 }
 
 /** 活动规则默认模板（后台未自定义 rules_text 时展示） */
-export const DEFAULT_REFERRAL_RULES = [
-  '把个人中心生成的专属邀请链接发给朋友，对方注册并验证邮箱后，你俩各得一张满减奖励券。',
-  '仅注册 24 小时内的新账号可绑定邀请码，每个账号只能被邀请一次，不能自己邀请自己。',
-  '好友绑定成功后 30 天内，其购买「参与返佣」标签的商品并完成支付，你将自动获得该订单实付金额对应比例的返佣券（不同商品比例不同，单笔有封顶）。',
-  '返佣以奖励券形式发放到「我的奖励券」，下单满门槛即可直接抵扣，无使用次数限制。',
-  '同一笔订单只计一次佣金；使用优惠券抵扣后的实付金额才是计佣基数。',
-  '通过批量注册小号等方式刷取奖励的，平台有权收回券并取消活动资格。',
-  '活动的最终解释权归本站所有，规则调整以后台公告为准。',
-];

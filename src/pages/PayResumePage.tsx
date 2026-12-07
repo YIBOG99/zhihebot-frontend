@@ -1,3 +1,4 @@
+import { payWithBalance, useMyWallet } from '@/lib/wallet';
 import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -31,6 +32,8 @@ export function PayResumePage() {
     },
   });
 
+  const { data: wallet } = useMyWallet(Boolean(user));
+  const [balanceArmed, setBalanceArmed] = useState(false);
   const order = orderQuery.data;
   const { data: product } = useProduct(order?.product_id ?? '');
   const { data: settings, refetch: refreshSettings } = useSiteSettings();
@@ -40,7 +43,7 @@ export function PayResumePage() {
   const timedOut = expired || (!!order?.expires_at && Date.parse(order.expires_at) <= Date.now());
   const canPay = pending && !timedOut && enabled;
   const rules = settings?.checkout_channels;
-  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, product?.payment_methods ?? [])
+  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat'] : product?.payment_methods ?? [])
     .filter(({ id: channel }) => !bound || channel === bound);
   const fee = (channel: CheckoutChannel) => bound ? Number(order?.channel_fee ?? 0)
     : checkoutChannelFee(Number(order?.amount ?? 0), rules?.[channel]?.rate ?? 0);
@@ -67,7 +70,7 @@ export function PayResumePage() {
     <section className="mx-auto max-w-2xl px-4 py-8">
       <Link to="/account" className="mb-4 inline-block text-sm text-primary">← 返回个人中心</Link>
       <article className="rounded-2xl border border-border bg-card p-5 sm:p-7">
-        <h1 className="text-lg font-bold">订单付款</h1>
+        <h1 className="text-lg font-bold">{order?.is_recharge ? '钱包充值' : '订单付款'}</h1>
         {loading || (user && orderQuery.isPending) ? <p className="mt-3 text-sm">正在读取订单…</p>
           : !user ? <Link to="/login" className="mt-3 inline-block text-primary">登录下单时使用的账号</Link>
           : orderQuery.isError ? <button className="mt-3 text-primary" onClick={() => void orderQuery.refetch()}>订单读取失败，点击重试</button>
@@ -79,11 +82,11 @@ export function PayResumePage() {
               {pending && !timedOut && <PayCountdownBar expiresAt={order.expires_at} onExpired={() => setExpired(true)} />}
               <p className="mt-4 text-sm text-muted-foreground">
                 {order.status === 'closed' ? '订单已关闭。'
-                  : isDelivered(order) ? '订单已交付，可在个人中心查看交付内容。'
-                  : order.status === 'paid_pending_delivery' ? '已确认收款，正在等待交付。'
+                  : isDelivered(order) ? (order.is_recharge ? '充值已到账，可在个人中心查看余额与流水。' : '订单已交付，可在个人中心查看交付内容。')
+                  : order.status === 'paid_pending_delivery' ? (order.is_recharge ? '已确认收款，正在入账。' : '已确认收款，正在等待交付。')
                   : attempt ? '暂未核实到账。如果已经付款，请先查询结果。'
                   : timedOut ? '已超过支付时限。如需购买，可返回商品页重新下单。'
-                  : !enabled || channels.length === 0 ? '该商品暂无可用支付方式，订单已保留。'
+                  : !enabled || channels.length === 0 ? '暂无可用支付方式，订单已保留。'
                   : '请选择支付方式，无需重新下单。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-3 text-sm">
@@ -91,6 +94,19 @@ export function PayResumePage() {
                   className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">
                   {checking ? '正在查询…' : '查询付款结果'}
                 </button>}
+                {canPay && !attempt && !bound && !order.is_recharge && channels.length > 0 && Number(wallet?.available ?? 0) >= Number(order.amount) && (
+                  <button type="button" className="spec-chip" disabled={busy || checking} onClick={async () => {
+                    if (!balanceArmed) { setBalanceArmed(true); return; }
+                    setBusy(true);
+                    try {
+                      const result = await payWithBalance(order.id);
+                      if (!result.ok) { toast.error(result.message); return; }
+                      toast.success('余额支付成功');
+                      await orderQuery.refetch();
+                    } catch { toast.error('余额支付暂不可用，请重试'); }
+                    finally { setBusy(false); setBalanceArmed(false); }
+                  }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'}</button>
+                )}
                 {canPay && channels.map((channel) => (
                   <button key={channel.id} type="button" disabled={busy || checking}
                     className="rounded-lg border border-border px-4 py-2 disabled:opacity-60"

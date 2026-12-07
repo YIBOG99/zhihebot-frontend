@@ -22,6 +22,7 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      create_wallet_recharge: { Args: { _amount: number }; Returns: string };
       admin_save_product_catalog: { Args: { _id: string; _payload: Json; _create: boolean; _mode: string; _body: string; _email: boolean; _children: string[] | null }; Returns: undefined };
       admin_store_report: { Args: { _start: string; _end: string }; Returns: {
         days: { day: string; amount: number; visits: number }[];

@@ -209,8 +209,11 @@ export function CheckoutPage() {
   /** 手续费率（后台可调，非法值回退 4.6%） */
   const isRecharge = product.id.startsWith('recharge-');
   const rules = settings?.checkout_channels;
-  const pickableChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
-  const hasExternalPaymentChannels = pickableChannels.length > 0;
+  const externalChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
+  const hasExternalPaymentChannels = externalChannels.length > 0;
+  const pickableChannels = user && wallet && wallet.available > 0 && hasExternalPaymentChannels
+    ? [...externalChannels, ...PAY_CHANNELS.filter((channel) => channel.id === 'balance')]
+    : externalChannels;
   const total = Math.round((grossTotal - discount) * 100) / 100;
   const cleanEmail = email.trim();
   const validEmail = cleanEmail.length <= 254 && /^[A-Za-z0-9_+%'-]+(\.[A-Za-z0-9_+%'-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(cleanEmail);
@@ -486,7 +489,7 @@ export function CheckoutPage() {
                   {balancePaying ? '正在扣款…' : `确认使用余额支付 ¥${result.amount.toFixed(2)}`}
                 </button>
               )}
-              <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">余额支付免渠道手续费，扣款成功后立即自动发放卡密。</p>
+              <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">余额支付免渠道手续费，扣款后按商品规则交付。</p>
             </div>
             <button onClick={() => setPayChannel('choose')} className="text-xs text-muted-foreground hover:text-foreground transition-colors">← 更换支付方式</button>
           </div>

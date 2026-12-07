@@ -37,6 +37,7 @@ export function AccountPage() {
 
   function handleRefresh() {
     void refresh();
+    referral.refresh();
     void queryClient.invalidateQueries({ queryKey: ['my-wallet'] });
   }
 
@@ -65,9 +66,9 @@ export function AccountPage() {
   }
 
   return (
-    <main className="min-h-screen pb-10">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+    <main className="account-glass min-h-screen pb-10">
+      <header className="account-toolbar">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div>
             <p className="text-sm font-semibold text-foreground">个人中心</p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">账户、钱包、邀请奖励与订单管理</p>
@@ -83,7 +84,7 @@ export function AccountPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         {err && (
           <div role="alert" className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
             <AlertTriangle size={17} className="mt-0.5 shrink-0 text-warning" />
@@ -94,26 +95,33 @@ export function AccountPage() {
           </div>
         )}
 
-        <ProfileSummaryCard
-          username={accountDisplayName(user)}
-          profile={profile}
-          emailConfirmedAt={emailConfirmedAt}
-          totalSpent={stats.totalSpent}
-          isAdmin={adminState === 'granted'}
-        />
+        <nav aria-label="个人中心快捷入口" className="flex flex-wrap gap-2">
+          <a href="#account-wallet" className="spec-chip">我的钱包</a>
+          <a href="#account-orders" className="spec-chip">我的订单</a>
+          <a href="#account-invite" className="spec-chip">邀请好友</a>
+        </nav>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <ProfileSummaryCard
+            username={accountDisplayName(user)}
+            profile={profile}
+            emailConfirmedAt={emailConfirmedAt}
+            totalSpent={stats.totalSpent}
+            isAdmin={adminState === 'granted'}
+          />
 
-        <section aria-label="我的钱包">
-          <WalletCard />
-        </section>
+          <section id="account-wallet" aria-label="我的钱包" className="scroll-mt-24">
+            <WalletCard />
+          </section>
+        </div>
 
         <StatsCards stats={stats} loading={loadingOrders} />
 
-        <section aria-label="邀请与奖励">
-          <InviteCard referral={referral} />
+        <section id="account-orders" aria-label="我的订单" className="scroll-mt-24">
+          <MyOrdersPanel orders={orders} loading={loadingOrders} err={err} onChanged={() => { void refresh(); }} />
         </section>
 
-        <section aria-label="我的订单">
-          <MyOrdersPanel orders={orders} loading={loadingOrders} err={err} onChanged={() => { void refresh(); }} />
+        <section id="account-invite" aria-label="邀请好友" className="scroll-mt-24">
+          <InviteCard referral={referral} />
         </section>
       </div>
     </main>

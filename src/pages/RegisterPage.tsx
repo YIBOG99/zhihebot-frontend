@@ -74,7 +74,7 @@ export function RegisterPage() {
         }
         const bindResult = await bindPendingReferral();
         if (!alive) return;
-        if (bindResult.bound) toast.success(bindResult.message || '邀请码已生效，奖励券已到账');
+        if (bindResult.bound) toast.success(bindResult.message || '邀请码已生效');
         else if (bindResult.message) toast.info(bindResult.message);
         toast.success('邮箱确认成功，已自动登录');
         navigate({ to: '/account' });
@@ -174,7 +174,7 @@ export function RegisterPage() {
 
       // 有推荐人则立即归因发奖（服务端校验：仅新注册账号、每人一次）
       const bindResult = await bindPendingReferral();
-      if (bindResult.bound) toast.success(bindResult.message || '邀请码已生效，奖励券已到账');
+      if (bindResult.bound) toast.success(bindResult.message || '邀请码已生效');
       else if (bindResult.message) toast.info(bindResult.message);
       toast.success('验证成功，已自动登录');
       navigate({ to: '/account' });
@@ -232,7 +232,7 @@ export function RegisterPage() {
             {refCode && (
               <p className="flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-[11px] leading-relaxed text-primary">
                 <ShieldCheck size={13} className="shrink-0" />
-                已识别好友邀请码 <span className="font-mono font-bold">{refCode}</span>，注册成功后你俩各得一张满减券。
+                已识别好友邀请码 <span className="font-mono font-bold">{refCode}</span>，验证邮箱后将绑定邀请关系。
               </p>
             )}
             <button type="submit" disabled={loading}

@@ -1,3 +1,7 @@
+import { useNavigate } from '@tanstack/react-router';
+import { toast } from 'sonner';
+import { supabase } from '@/supabase/client';
+import { useZpayEnabled } from '@/lib/zpay';
 import { useState } from 'react';
 import { PiggyBank, Loader2, ArrowDownLeft, ArrowUpRight, RotateCcw, History, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useMyWallet } from '@/lib/wallet';
@@ -19,7 +23,30 @@ function fmtTime(iso: string) {
 
 export function WalletCard() {
   const { data: wallet, isLoading, isError, refetch } = useMyWallet(true);
+  const navigate = useNavigate();
+  const zpay = useZpayEnabled();
+  const [amount, setAmount] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [showAll, setShowAll] = useState(false);
+
+  const principal = Number(amount);
+  const valid = /^\d{1,4}(?:\.\d{1,2})?$/.test(amount) && principal >= 1 && principal <= 9999;
+
+  async function createRecharge(event: React.FormEvent) {
+    event.preventDefault();
+    if (submitting || !valid || !zpay) return;
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.rpc('create_wallet_recharge', { _amount: principal });
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('暂时无法创建充值订单');
+      await navigate({ to: '/pay/resume/$id', params: { id: data } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '充值单创建失败，请重试');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -73,7 +100,25 @@ export function WalletCard() {
         </div>
       </div>
 
-      <p className="mt-3 text-xs text-muted-foreground">当前商城通过支付宝和微信支付完成结算。</p>
+      <form className="mt-4 grid gap-2" onSubmit={createRecharge}>
+        <label htmlFor="wallet-recharge-amount" className="text-xs font-semibold">充值金额（元）</label>
+        <div className="flex flex-wrap gap-2">
+          {[10, 50, 100].map((value) => (
+            <button key={value} type="button" className="spec-chip" aria-pressed={amount === String(value)}
+              onClick={() => setAmount(String(value))}>¥{value}</button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input id="wallet-recharge-amount" inputMode="decimal" autoComplete="off" maxLength={7} value={amount}
+            placeholder="1–9999 元" onChange={(event) => setAmount(event.target.value.trim())}
+            className="min-w-0 flex-1 rounded-xl border border-border bg-input px-3 py-2 text-sm" />
+          <button type="submit" disabled={!valid || !zpay || submitting}
+            className="shrink-0 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+            {submitting ? '创建中…' : '前往充值'}
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">{zpay ? '确认收款后到账，支付手续费在收银台显示。' : '充值通道暂不可用，请稍后重试。'}</p>
+      </form>
 
       {wallet.transactions.length > 0 && (
         <div className="mt-4 border-t border-border pt-3">

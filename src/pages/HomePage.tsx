@@ -110,9 +110,8 @@ export function HomePage() {
       <section className="mx-auto max-w-7xl px-5 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 experience-surface sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary"><Sparkles size={14} /> Smart Shopping</div>
-            <h2 className="mt-2 text-xl font-bold text-foreground sm:text-2xl">先选方向，再挑档位</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">ChatGPT 通用创作、Claude 长文与代码、Grok 实时资讯、Gemini 生态办公、Codex / Cursor AI 编程，一页看完。</p>
+            <h2 className="flex items-center gap-2 text-xl font-bold text-foreground sm:text-2xl"><Sparkles size={18} className="text-primary" aria-hidden="true" /> 选择商品专区</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">点击下方专区，查看对应商品与可选规格。</p>
           </div>
           <div className="flex flex-wrap gap-2 sm:max-w-sm sm:justify-end">
             {categories.map((c) => (

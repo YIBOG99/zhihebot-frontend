@@ -434,3 +434,46 @@
 .storefront-shell .spec-chip[aria-current="page"] {
   box-shadow: inset 0 0 16px #81c9ff18;
 }
+
+/* Layered glass over the existing indigo palette, with opaque fallback on older browsers. */
+.storefront-shell {
+  --glass-fill: linear-gradient(145deg, #282948ed 0%, #16192eea 48%, #20182ff3 100%);
+  --glass-rim: linear-gradient(125deg, #a2caff7a, #8b78e124 45%, #c490ec56);
+}
+.storefront-shell :is(.experience-panel, .experience-surface, .home-stat, .product-card, .account-glass .glow-frame) {
+  background: var(--glass-fill) padding-box, var(--glass-rim) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 #f0ebff13, 0 12px 32px #05061355;
+}
+.storefront-shell :is(.spec-chip, .category-chip, .experience-quiet, .home-secondary-btn) {
+  border-color: #b2b1ec42;
+  background: linear-gradient(155deg, #ada4ff25, #847ad011 68%, #95cbff15);
+  box-shadow: inset 0 1px 0 #e2dcff1f;
+}
+.storefront-shell .store-header[data-scrolled],
+.storefront-shell .store-header[data-scrolled="true"] {
+  background: linear-gradient(180deg, #121127a8 0%, #18152a86 66%, #18152a00 100%);
+  box-shadow: none;
+  border: 0;
+}
+.storefront-shell .store-header[data-scrolled="true"]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 4.7rem;
+  pointer-events: none;
+  background: #15122563;
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  mask-image: linear-gradient(#000 58%, transparent);
+}
+.storefront-shell .store-header[data-scrolled="false"] { background: transparent; }
+.account-toolbar { background: linear-gradient(110deg,#6463bd21,#7951a426); }
+.storefront-shell .account-glass { background: radial-gradient(ellipse at 75% 1rem,#5f369826,transparent 40rem); }
+@supports (backdrop-filter: blur(8px)) {
+  .storefront-shell :is(.experience-panel, .experience-surface, .account-glass .glow-frame) {
+    --glass-fill: linear-gradient(145deg, #282948b8, #16192ebd 48%, #20182fc4);
+    backdrop-filter: blur(12px) saturate(135%);
+  }
+}

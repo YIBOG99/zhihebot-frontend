@@ -80,10 +80,11 @@ export function computeMyStats(orders: OrderRow[]): MyStats {
   const y = now.getFullYear();
   const m = now.getMonth();
   const s: MyStats = {
-    totalSpent: 0, doneCount: 0, pendingCount: 0, totalCount: orders.length,
+    totalSpent: 0, doneCount: 0, pendingCount: 0, totalCount: orders.filter((order) => !order.is_recharge).length,
     lastAt: null, monthSpent: 0, prevMonthSpent: 0, cardCount: 0,
   };
   for (const o of orders) {
+    if (o.is_recharge) continue;
     if (isDelivered(o)) {
       const paid = Math.max(0, Number(o.amount) - Number(o.discount_amount ?? 0));
       s.totalSpent += paid;
