@@ -4,7 +4,7 @@ import { matchQuery } from "./zpay-runtime.js";
 const labels = { alipay1: "支付宝1", alipay2: "支付宝2", wechat: "微信支付" };
 const headers = {
   "Cache-Control": "no-store",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Content-Type-Options": "nosniff",
 };
 
