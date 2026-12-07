@@ -10,7 +10,7 @@ import { requestCaptcha, type CaptchaChallenge } from '@/lib/order-captcha';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useMyRewardCoupons, type RewardCoupon } from '@/lib/referral';
-import { PAY_CHANNELS, CASHIER_PATH, isChannelConfigured, feeSuffixOf, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
+import { PAY_CHANNELS, CASHIER_PATH, feeSuffixOf, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
 import { useMyWallet, payWithBalance, switchOrderChannel, calcPayable, effectiveFeeRate } from '@/lib/wallet';
 import { formatYuan, scrollToTopNow } from '@/lib/utils';
 import { parseRateLimitSeconds, useCountdownSeconds, rateLimitButtonLabel, fmtMinSec } from '@/lib/rate-limit';
@@ -191,8 +191,7 @@ export function CheckoutPage() {
   // 余额仍只对登录用户开放，且充值订单不能用余额支付；未配置的外部通道不会显示。
   const zpay = useZpayEnabled();
   const configuredChannels = checkoutChannels(PAY_CHANNELS, zpay).filter((c) => {
-    if (c.id === 'balance' && (!user || isRecharge)) return false;
-    return zpay || isChannelConfigured(c.id, settings?.payment);
+    return zpay && c.id !== 'balance';
   });
   const pickableChannels = configuredChannels;
   const hostedChannels = zpay ? configuredChannels.filter(channel => channel.id !== 'balance') : [];
@@ -220,9 +219,8 @@ export function CheckoutPage() {
       toast.info('正在读取支付配置，请稍后再提交订单');
       return;
     }
-    const canUseBalance = Boolean(user && !isRecharge && balanceAvailable >= total);
-    if (!hasExternalPaymentChannels && !canUseBalance) {
-      toast.error('商城尚未配置可用收款方式，请联系店主完成支付设置后再下单');
+    if (!hasExternalPaymentChannels) {
+      toast.error('在线支付尚未开放，请稍后再试');
       return;
     }
     if (!email && !phone) { toast.error('请至少填写邮箱或手机号'); return; }

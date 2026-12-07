@@ -59,38 +59,17 @@ export function OrderLookupPage() {
     e.preventDefault();
     if (!orderNo.trim()) { toast.error('请输入订单号'); return; }
     const masked = savedHash && password === '••••••••';
+    if (!contact.trim()) { toast.error('请输入下单时的邮箱或手机号'); return; }
     if (!password) { toast.error('请输入查询密码'); return; }
     setLoading(true);
     setError(null);
     setOrder(null);
     try {
       const hash = masked ? savedHash! : await hashPassword(password);
-      // 先用 Edge Function RPC 验证（SECURITY DEFINER），失败则直接查
-      const { data: verifyData, error: verifyErr } = await supabase.rpc('order_verify_lookup', {
-        _order_id: orderNo.trim(), _contact: contact.trim() || null, _password: hash,
-      } as never);
-      // order_verify_lookup 期望 bcrypt hash，前端 SHA-256 不匹配时降级为直接查询
-      const ok = verifyData && (verifyData as { ok: boolean }[])[0]?.ok;
-      if (verifyErr || !ok) {
-        // 降级：直接按订单号 + hash 字段比对（兼容前端 SHA-256 存储）
-        const { data, error: qErr } = await supabase.from('orders')
-          .select('id,product_snapshot,quantity,amount,status,card_secret,timeline,created_at,expires_at,close_reason,lookup_password_hash,lookup_locked_until')
-          .eq('id', orderNo.trim()).single();
-        if (qErr || !data) { setError('订单号或查询密码不正确'); return; }
-        if ((data as { lookup_password_hash: string }).lookup_password_hash !== hash) {
-          setError('订单号或查询密码不正确'); return;
-        }
-        if ((data as { lookup_locked_until: string | null }).lookup_locked_until &&
-            new Date((data as { lookup_locked_until: string }).lookup_locked_until!) > new Date()) {
-          setError('尝试次数过多，请 10 分钟后再试'); return;
-        }
-        setOrder(data as unknown as OrderView);
-        return;
-      }
-      const { data } = await supabase.from('orders')
-        .select('id,product_snapshot,quantity,amount,status,card_secret,timeline,created_at,expires_at,close_reason')
-        .eq('id', orderNo.trim()).single();
-      if (!data) { setError('订单不存在'); return; }
+      const { data, error } = await supabase.rpc('fresh_order_lookup', {
+        _order_id: orderNo.trim(), _contact: contact.trim(), _password_hash: hash,
+      });
+      if (error || !data) { setError('订单号、联系方式或查询密码不正确，或尝试次数过多'); return; }
       setOrder(data as unknown as OrderView);
     } catch {
       setError('查询失败，请稍后重试');
@@ -144,7 +123,7 @@ export function OrderLookupPage() {
         <form onSubmit={handleSearch} className="space-y-4">
           {[
             { label: '订单号', value: orderNo, onChange: setOrderNo, placeholder: 'ZH20260920XXXXXX', type: 'text' },
-            { label: '邮箱或手机号（选填）', value: contact, onChange: setContact, placeholder: 'you@example.com', type: 'text' },
+            { label: '下单邮箱或手机号', value: contact, onChange: setContact, placeholder: 'you@example.com', type: 'text' },
             { label: '查询密码', value: password, onChange: setPassword, placeholder: '••••••', type: 'password' },
           ].map(({ label, value, onChange, placeholder, type }) => (
             <div key={label}>
