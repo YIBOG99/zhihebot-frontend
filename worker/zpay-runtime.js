@@ -119,8 +119,10 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
           try {
             check = await reconcile(attempt, key);
             attempt = await find(orderNo) ?? attempt;
-          } catch {
-            check = "temporarily_unavailable";
+          } catch (error) {
+            const message = error?.message ?? "";
+            check = /^(GATEWAY_(HTTP_[1-5][0-9]{2}|NETWORK_ERROR|TIMEOUT|REDIRECT|INVALID_RESPONSE)|STORE_DB_[1-5][0-9]{2})$/.test(message)
+              ? message.toLowerCase() : "temporarily_unavailable";
           }
         }
       }
