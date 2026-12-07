@@ -26,8 +26,8 @@ export function ZpayDiagnosticCard() {
         throw new Error((errors[code]||'检测接口暂不可用')+'（'+code+'）');
       }
       if(!r||typeof r.ok!=='boolean') throw new Error('检测接口响应格式异常');
-      const reasons:Record<string,string>={KEY_NOT_CONFIGURED:'Worker 未读取到商户密钥',GATEWAY_REJECTED:'ZPAY 未确认商户鉴权，请检查商户配置',GATEWAY_UNREACHABLE:'ZPAY 网关暂不可访问或响应异常'};
-      setResult({ok:r.ok===true,message:r.ok===true?'商户鉴权成功，余额查询接口正常。尚未验证各渠道下单。':reasons[String(r.reason)]||'检测失败'});
+      const reasons:Record<string,string>={KEY_NOT_CONFIGURED:'Worker 未读取到商户密钥',GATEWAY_REJECTED:'ZPAY 未确认商户鉴权，请检查商户配置',GATEWAY_UNREACHABLE:'ZPAY 网关暂不可访问或响应异常',GATEWAY_TIMEOUT:'ZPAY 网关请求超时',GATEWAY_NETWORK_ERROR:'Worker 无法建立 ZPAY 网络连接',GATEWAY_REDIRECT:'ZPAY 返回重定向，已阻止密钥转发',GATEWAY_INVALID_RESPONSE:'ZPAY 返回非预期 JSON 响应'};
+      setResult({ok:r.ok===true,message:r.ok===true?'商户鉴权成功，余额查询接口正常。尚未验证各渠道下单。':(reasons[String(r.reason)]||'ZPAY 请求失败')+'（'+String(r.reason||'UNKNOWN')+'）'});
     }catch(e){setResult({ok:false,message:e instanceof Error?e.message:'检测失败'});}
     finally{setBusy(false);}
   }
