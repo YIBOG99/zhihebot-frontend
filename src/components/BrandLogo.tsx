@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useBranding } from '@/lib/queries';
+import { useBranding, useSiteSettings } from '@/lib/queries';
 import { APP_ICON } from '@/lib/assets';
 
 interface Props {
@@ -27,16 +27,17 @@ function currentLogoUrl(raw: string): string {
 }
 
 export function BrandLogo({ size = 32, rounded = 'lg', className }: Props) {
-  const { logo_url, name } = useBranding();
-  const [broken, setBroken] = useState(false);
+  const { data: settings } = useSiteSettings();
+  const { logo_url, name } = settings?.branding ?? {};
+  const [brokenUrl, setBrokenUrl] = useState<string>();
   const label = (name || FALLBACK_NAME).trim();
   const radius = rounded === 'full' ? 'rounded-full' : 'rounded-xl';
 
-  if (logo_url?.trim() && !broken) {
-    const imageUrl = currentLogoUrl(logo_url.trim());
+  const imageUrl = logo_url?.trim() ? currentLogoUrl(logo_url.trim()) : undefined;
+  if (imageUrl && brokenUrl !== imageUrl) {
     return (
       <img key={imageUrl} src={imageUrl} alt={label} width={size} height={size}
-        onError={() => setBroken(true)}
+        onError={() => setBrokenUrl(imageUrl)}
         style={{ width: size, height: size }}
         className={cn('shrink-0 object-cover', radius, className)} />
     );
@@ -47,7 +48,7 @@ export function BrandLogo({ size = 32, rounded = 'lg', className }: Props) {
       style={{ width: size, height: size }}
       className={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#101528] text-white shadow-[0_10px_30px_rgba(31,39,74,.18)]', radius, className)}
     >
-      {APP_ICON ? (
+      {settings && APP_ICON ? (
         <img src={APP_ICON} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: size * 0.82, height: size * 0.82 }} className="object-contain" />
       ) : null}
     </span>

@@ -1,3 +1,4 @@
+import { deliveryEmail } from "./delivery-email.js";
 import { quickPayment } from "./quick-payment.js";
 import {CHANNELS,checkMerchant} from "./zpay.js";
 import { active, ready, paymentRuntime } from "./zpay-runtime.js";
@@ -52,17 +53,15 @@ function deliveryMailReady(env) {
 }
 
 async function sendDeliveryEmails(db,env) {
- const rows=await db("rpc/claim_delivery_emails",{});
+ const rows=await db("rpc/claim_delivery_emails_v2",{});
  await Promise.all(rows.map(async (job)=>{
   let sent=false;
   try {
-   const link=typeof job.redeem_url==="string" && /^https?:\/\//i.test(job.redeem_url) ? job.redeem_url : "";
    const response=await fetch("https://api.resend.com/emails",{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
     headers:{Authorization:"Bearer "+env.RESEND_API_KEY.trim(),"Content-Type":"application/json","Idempotency-Key":"order-delivery/"+job.order_id},
     body:JSON.stringify({
-     from:env.RESEND_FROM.trim(),to:[job.recipient],subject:"智核商城订单已交付 "+job.order_id,
-     text:[job.title,job.body,link&&"兑换地址 "+link].filter(Boolean).join("\n\n"),
+     from:env.RESEND_FROM.trim(),to:[job.recipient],...deliveryEmail(job),
     }),
    });
    sent=response.ok && typeof (await response.json()).id==="string";
@@ -140,7 +139,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"home-title-glitch-v2"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"order-and-home-polish-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

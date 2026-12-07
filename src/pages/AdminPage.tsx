@@ -16,6 +16,7 @@ import { ProductEditSheet } from '@/components/ProductEditSheet';
 import { CaptchaConfigCard } from '@/components/CaptchaConfigCard';
 import { FeeRecommendConfigCard } from '@/components/FeeRecommendConfigCard';
 import { AnnouncementConfigCard } from '@/components/AnnouncementConfigCard';
+import { HomeStockSettings } from '@/components/admin/HomeStockSettings';
 import { BrandConfigCard } from '@/components/BrandConfigCard';
 import { BlocklistPanel } from '@/components/admin/BlocklistPanel';
 import { RateLimitPanel } from '@/components/admin/RateLimitPanel';
@@ -499,7 +500,7 @@ function OrdersTab() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
         <div className="flex gap-2 overflow-x-auto pb-1">
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed'].map((s) => (
             <button key={s} onClick={() => setFilter(s)}
@@ -508,8 +509,8 @@ function OrdersTab() {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1">
+        <div className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
+          <div className="flex flex-wrap gap-1">
             {TIME_RANGES.map((r) => (
               <button key={r.id} onClick={() => setRange(r.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${range === r.id ? 'bg-surface-3 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -517,15 +518,17 @@ function OrdersTab() {
               </button>
             ))}
           </div>
-          <div className="relative flex-1 sm:w-52 sm:flex-none">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
-              placeholder="商城或支付平台订单号 / 邮箱 / 手机"
-              className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
+                aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
+                className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
+            </div>
+            <button type="button" disabled={loading || !!acting} onClick={() => void load()}
+              className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground disabled:opacity-50">刷新</button>
           </div>
-          <button type="button" disabled={loading || !!acting} onClick={() => void load()}
-            className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground disabled:opacity-50">刷新</button>
         </div>
       </div>
       {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={() => void load()} /> : (
@@ -635,8 +638,15 @@ function OrdersTab() {
                 </div>
                 {pendingCloseId === o.id && <p role="status" className="mt-2 text-xs text-warning">关闭会停止后续自动发货。已收款项如需退回，请另行处理退款。</p>}
                 <OrderCustomerActions order={o} reload={load} />
-                {isDelivered(o) && <OrderDelivery orderId={o.id} text={o.delivery_text} card={o.card_secret}
-                  redeemUrl={typeof snap.redeem_url === 'string' ? snap.redeem_url : null} />}
+                {isDelivered(o) && (o.delivery_text || o.card_secret) && (
+                  <details className="mt-3 rounded-xl border border-border">
+                    <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium">查看交付内容</summary>
+                    <div className="px-3 pb-3">
+                      <OrderDelivery orderId={o.id} text={o.delivery_text} card={o.card_secret}
+                        redeemUrl={typeof snap.redeem_url === 'string' ? snap.redeem_url : null} />
+                    </div>
+                  </details>
+                )}
                 {/* 行内历史订单面板：确认无误再拉黑（不使用浮层——微信浏览器里 Dialog 点击不可靠） */}
                 {historyKey === histKeyOf(o) && (
                   <div className="mt-3 rounded-lg border border-border bg-surface-2/60 p-3">
@@ -1121,6 +1131,7 @@ function SettingsTab() {
     <div className="space-y-6">
       {/* 全站品牌与 LOGO（置顶，换一次全站同步） */}
       <BrandConfigCard />
+      <HomeStockSettings />
 
       {/* 首页公告弹窗可视化配置（推荐） */}
       <AnnouncementConfigCard />

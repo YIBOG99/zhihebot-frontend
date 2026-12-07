@@ -125,7 +125,7 @@ function HomeAnnouncement() {
   const cfg = withDefaults(announcement, brandName);
   const links = announcementContacts(cfg.links).filter((l) => l.label.trim());
   const official = cfg.official_url ?? 'zhihebot.shop';
-  const logo = getWebUrl(cfg.logo_url);
+  const logo = data ? getWebUrl(cfg.logo_url) : undefined;
 
   function confirm() {
     if (mute) setSnooze(24);

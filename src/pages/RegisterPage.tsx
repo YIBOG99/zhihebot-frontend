@@ -46,7 +46,7 @@ export function RegisterPage() {
     captureReferralCode();
     setRefCode(readPendingReferralCode());
 
-    // Supabase 的确认邮件模板可能发送「确认链接」而不是 6 位数字码。
+    // Supabase 的确认邮件模板可能发送「确认链接」而不是 8 位数字码。
     // 链接确认后会回到 /register；识别回跳 session，兼容两种邮件模板。
     const returnedFromAuth =
       window.location.hash.includes('type=signup') ||
@@ -142,7 +142,7 @@ export function RegisterPage() {
 
   async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
-    if (code.trim().length < 6) { toast.error('请输入 6 位验证码'); return; }
+    if (!/^\d{8}$/.test(code.trim())) { toast.error('请输入 8 位验证码'); return; }
     setLoading(true);
     try {
       const mail = email.trim().toLowerCase();
@@ -251,12 +251,12 @@ export function RegisterPage() {
               <label className={labelCls}>邮箱验证码</label>
               <div className="relative">
                 <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input inputMode="numeric" pattern="[0-9]*" maxLength={8} value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6 位数字"
+                <input inputMode="numeric" pattern="[0-9]{8}" maxLength={8} required value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="8 位数字"
                   autoFocus autoComplete="one-time-code" className={`${inputCls} tracking-[0.3em] font-mono`} />
               </div>
             </div>
-            <button type="submit" disabled={loading}
+            <button type="submit" disabled={loading || code.length !== 8}
               className="btn-sheen w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover active:scale-[0.99] disabled:opacity-60">
               {loading && <Loader2 size={15} className="animate-spin" />}
               提交验证并进入个人中心

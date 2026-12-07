@@ -1,13 +1,13 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, ChevronRight, Sparkles, Zap } from 'lucide-react';
-import { useProducts, useContents, useCategories, useStoreMetrics } from '@/lib/queries';
+import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductCard } from '@/components/ProductCard';
 
 function GlitchLine({ text, gradient = false }: { text: string; gradient?: boolean }) {
   return (
     <span className={gradient ? "home-glitch-line home-glitch-line-accent" : "home-glitch-line"}>
-      <span className={gradient ? 'hero-gradient-text' : undefined}>{text}</span>
+      <span className={gradient ? 'home-glitch-core hero-gradient-text' : 'home-glitch-core'}>{text}</span>
       <span className="home-glitch-echo home-glitch-echo-cyan" aria-hidden="true">{text}</span>
       <span className="home-glitch-echo home-glitch-echo-violet" aria-hidden="true">{text}</span>
     </span>
@@ -37,10 +37,14 @@ export function HomePage() {
   const { data: categories = [] } = useCategories();
 
   const { data: metrics } = useStoreMetrics();
+  const { data: settings } = useSiteSettings();
+  const stock = settings?.home_metrics?.stock_status;
+  const stockLabel = stock === '充足' || stock === '少量' || stock === '紧张' ? stock : '紧张';
   const stats = [
     { label: '上架商品', value: metrics?.active_products },
-    { label: '可用库存', value: metrics?.available_stock, description: '可发放卡密' },
-    { label: '累计成交订单', value: metrics?.completed_orders },
+    { label: '可用库存', value: settings ? stockLabel : undefined },
+    { label: '累计成交订单', value: metrics ? metrics.completed_orders + (metrics.display_sales_base ?? 0) : undefined,
+      description: metrics?.display_sales_base ? '含展示销量基数' : undefined },
   ];
 
   const hot = products.filter((p) => p.is_hot).slice(0, 3);
@@ -96,7 +100,7 @@ export function HomePage() {
           {stats.map(({ label, value, description }) => (
             <div className="home-stat" key={label}>
               <dt>{label}</dt>
-              <dd>{value?.toLocaleString('zh-CN') ?? '—'}</dd>
+              <dd>{typeof value === 'number' ? value.toLocaleString('zh-CN') : value ?? '—'}</dd>
               {description && <dd className="home-stat-description">{description}</dd>}
             </div>
           ))}

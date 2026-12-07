@@ -182,7 +182,7 @@
 
 .home-glitch-line {
   --glitch-delay: 0s;
-  --glitch-shift: clamp(7px, 1.4vw, 16px);
+  --glitch-shift: clamp(11px, 2vw, 23px);
   position: relative;
   display: inline-block;
   isolation: isolate;
@@ -193,7 +193,7 @@
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  animation-duration: 5.6s;
+  animation-duration: 3.8s;
   animation-delay: var(--glitch-delay);
   animation-iteration-count: infinite;
 }
@@ -204,6 +204,16 @@
 .home-glitch-echo-violet {
   color: #d18aff;
   animation-name: home-title-slice-violet;
+}
+
+.home-glitch-core {
+  display: inline-block;
+  animation: home-title-jolt 3.8s var(--glitch-delay) steps(1, end) infinite;
+}
+@keyframes home-title-jolt {
+  0%, 12%, 100% { transform: none; }
+  7% { transform: translateX(-3px) skewX(-5deg); }
+  9% { transform: translateX(4px) skewX(4deg); }
 }
 
 @keyframes home-title-slice-cyan {
@@ -220,37 +230,37 @@
   }
   7% {
     opacity: .88;
-    clip-path: inset(28% 0 59%);
+    clip-path: inset(18% 0 55%);
     transform: translateX(var(--glitch-shift));
     animation-timing-function: steps(1, end);
   }
   8.5% {
     opacity: .62;
-    clip-path: inset(64% 0 26%);
+    clip-path: inset(55% 0 17%);
     transform: translateX(calc(-.55 * var(--glitch-shift)));
   }
 }
 @keyframes home-title-slice-violet {
   0%, 10%, 100% {
     opacity: 0;
-    clip-path: inset(28% 0 59%);
+    clip-path: inset(18% 0 55%);
     transform: translateX(0);
   }
   6% {
     opacity: 0;
-    clip-path: inset(28% 0 59%);
+    clip-path: inset(18% 0 55%);
     transform: translateX(var(--glitch-shift));
     animation-timing-function: steps(1, end);
   }
   7% {
     opacity: .84;
-    clip-path: inset(64% 0 26%);
+    clip-path: inset(55% 0 17%);
     transform: translateX(calc(-1 * var(--glitch-shift)));
     animation-timing-function: steps(1, end);
   }
   8.5% {
     opacity: .58;
-    clip-path: inset(28% 0 59%);
+    clip-path: inset(18% 0 55%);
     transform: translateX(calc(.55 * var(--glitch-shift)));
   }
 }
@@ -283,5 +293,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-glitch-echo { animation: none; }
+  .home-glitch-echo, .home-glitch-core { animation: none; }
 }

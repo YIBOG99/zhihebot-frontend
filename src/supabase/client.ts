@@ -5,7 +5,7 @@ import type { Database, Json } from './types';
 
 export type StoreMetrics = {
   active_products: number;
-  available_stock: number;
+  display_sales_base: number;
   completed_orders: number;
   product_sales: Record<string, number>;
 };
