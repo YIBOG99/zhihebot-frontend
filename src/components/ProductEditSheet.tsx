@@ -7,8 +7,9 @@ import {
 } from '@/components/ui/sheet';
 import { ImageUploadField } from '@/components/ImageUploadField';
 import {
-  createProduct, saveProduct, validateProductDraft,
+  saveProductDelivery, validateProductDraft,
 } from '@/lib/queries';
+import { supabase } from '@/supabase/client';
 import type { Category, ProductDraft } from '@/lib/types';
 
 const PAYMENT_OPTIONS = [
@@ -45,17 +46,34 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
   const [d, setD] = useState<ProductDraft | null>(initial);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [deliveryText, setDeliveryText] = useState('');
+  const [deliveryLoad, setDeliveryLoad] = useState<'loading' | 'ready' | 'error'>('loading');
 
-  // 每次打开重新灌入初始值，避免残留上次未保存的编辑
-  useEffect(() => { if (open) { setD(initial); setErrs({}); } }, [open, initial]);
+  useEffect(() => {
+    if (!open || !initial) return;
+    setD(initial);
+    setErrs({});
+    setDeliveryText('');
+    if (isNew) { setDeliveryLoad('ready'); return; }
+    let active = true;
+    setDeliveryLoad('loading');
+    void supabase.rpc('admin_product_delivery', { _product_id: initial.id }).then(({ data, error }) => {
+      if (!active) return;
+      setDeliveryText(data ?? '');
+      setDeliveryLoad(error ? 'error' : 'ready');
+    });
+    return () => { active = false; };
+  }, [open, initial, isNew]);
 
   if (!d) return null;
   const set = <K extends keyof ProductDraft>(k: K, v: ProductDraft[K]) => setD((p) => (p ? { ...p, [k]: v } : p));
   const err = (k: string) => errs[k] ? <p className={errCls}>{errs[k]}</p> : null;
 
   async function submit() {
-    if (!d) return;
+    if (!d || deliveryLoad !== 'ready') return;
     const e = validateProductDraft(d);
+    if (d.fulfillment_mode === 'text' && !deliveryText.trim()) e.delivery_text = '请填写付款后交付的文本';
+    if (d.fulfillment_mode === 'card' && d.redeem_url.trim() && !/^https?:\/\/[^\s]+$/i.test(d.redeem_url.trim())) e.redeem_url = '请输入以 https:// 或 http:// 开头的兑换地址';
     setErrs(e);
     if (Object.keys(e).length > 0) {
       toast.error(`还有 ${Object.keys(e).length} 处需要修正`);
@@ -63,8 +81,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
     }
     setSaving(true);
     try {
-      if (isNew) await createProduct(d);
-      else await saveProduct(d.id, d);
+      await saveProductDelivery(d, deliveryText, isNew);
       toast.success(isNew ? '商品已创建' : '商品已保存');
       await onSaved(d, isNew);
       onOpenChange(false);
@@ -132,16 +149,33 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
             </div>
           </Group>
 
+          <Group title="商品交付">
+            <label className={labelCls}>交付方式
+              <select className={fieldCls} value={d.fulfillment_mode} onChange={(e) => set('fulfillment_mode', e.target.value as ProductDraft['fulfillment_mode'])}>
+                <option value="card">卡密交付</option>
+                <option value="text">文本交付</option>
+              </select>
+            </label>
+            {d.fulfillment_mode === 'card' ? <label className={labelCls}>卡密兑换地址
+              <input className={fieldCls} value={d.redeem_url} onChange={(e) => set('redeem_url', e.target.value)} placeholder="https://…" />
+              {err('redeem_url')}
+            </label> : <label className={labelCls}>付款后交付的文本
+              <textarea className={fieldCls} rows={5} maxLength={6000} value={deliveryText} onChange={(e) => setDeliveryText(e.target.value)} disabled={deliveryLoad !== 'ready'} />
+              {err('delivery_text')}
+            </label>}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={d.email_delivery} onChange={(e) => set('email_delivery', e.target.checked)} />
+              交付后发送邮件
+            </label>
+            {deliveryLoad === 'error' && <p role="alert" className={errCls}>交付配置读取失败，请重新打开编辑页。</p>}
+          </Group>
+
           <Group title="展示与状态">
             <div>
               <label className={labelCls}>详情图 / 封面图</label>
               <ImageUploadField value={d.cover_url} onChange={(url) => set('cover_url', url)} />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelCls}>兑换网址</label>
-                <input className={fieldCls} value={d.redeem_url} onChange={(e) => set('redeem_url', e.target.value)} placeholder="如 https://chatgpt.com ，留空则交付页不显示" />
-              </div>
               <div>
                 <label className={labelCls}>角标文案</label>
                 <input className={fieldCls} value={d.badge} onChange={(e) => set('badge', e.target.value)} placeholder="如 本周爆款" />
@@ -258,7 +292,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
             className="rounded-lg border border-border px-5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
             取消
           </button>
-          <button type="button" onClick={submit} disabled={saving}
+          <button type="button" onClick={submit} disabled={saving || deliveryLoad !== 'ready'}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60">
             {saving && <Loader2 size={14} className="animate-spin" />}
             {saving ? '保存中…' : isNew ? '创建商品' : '保存修改'}

@@ -14,6 +14,8 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      admin_product_delivery: { Args: { _product_id: string }; Returns: string | null };
+      admin_save_product_delivery: { Args: { _id: string; _payload: Json; _create: boolean; _mode: string; _body: string; _email: boolean }; Returns: undefined };
       admin_find_orders_by_card: { Args: { _code: string }; Returns: Json };
       fresh_order_lookup: {
         Args: { _order_id: string; _contact: string; _password_hash: string };

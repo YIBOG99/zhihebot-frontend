@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 
 interface OrderView {
   id: string; product_snapshot: Record<string, unknown>; quantity: number;
-  amount: number; status: string; card_secret: string | null;
+  amount: number; status: string; card_secret: string | null; delivery_text?: string | null;
   timeline: { at: string; label: string }[]; created_at: string;
   /** 支付截止时刻；NULL = 本功能上线前的老订单，不显示倒计时 */
   expires_at?: string | null;
@@ -87,14 +87,14 @@ export function OrderLookupPage() {
         if (r.paid && r.status === 'completed') {
           clearInterval(t);
           const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,timeline,created_at,expires_at,close_reason')
+            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,timeline,created_at,expires_at,close_reason')
             .eq('id', order.id).single();
           if (data) setOrder(data as unknown as OrderView);
         } else if (r.status === 'closed') {
           // 已被超时任务关闭：停止轮询并回读最新状态与关闭原因
           clearInterval(t);
           const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,timeline,created_at,expires_at,close_reason')
+            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,timeline,created_at,expires_at,close_reason')
             .eq('id', order.id).single();
           if (data) setOrder(data as unknown as OrderView);
         }
@@ -169,6 +169,13 @@ export function OrderLookupPage() {
                 <span className="price-tag text-base"><span className="currency">¥</span>{Number(order.amount).toFixed(2)}</span>
               </div>
             </div>
+
+            {order.status === 'completed' && order.delivery_text && (
+              <section className="rounded-xl border border-border bg-card p-4">
+                <h2 className="font-semibold">交付内容</h2>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{order.delivery_text}</p>
+              </section>
+            )}
 
             {/* Card secret */}
             {order.status === 'completed' && order.card_secret && (

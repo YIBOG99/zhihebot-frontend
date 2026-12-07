@@ -5,6 +5,7 @@ import { CreditCard, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OrderRow } from '@/lib/types';
 import { DeliveryPanel } from '@/components/DeliveryPanel';
+import { PAYMENT_LABEL } from '@/lib/pay-channels';
 import { lockedZpayChannel } from '@/lib/zpay';
 import { callOrderRpc } from '@/lib/queries';
 
@@ -154,15 +155,28 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                   && (awaiting || !expired) && (
                   <PendingActions order={o} onCancelled={(orderId) => { setLocallyClosed((prev) => ({ ...prev, [orderId]: true })); onChanged(); }} />
                 )}
-                {o.status === 'completed' && o.card_secret && (
-                  <div className="mt-3">
-                    <DeliveryPanel
-                      orderId={o.id}
-                      cardSecret={o.card_secret}
-                      redeemUrl={snap.redeem_url ? String(snap.redeem_url) : null}
-                    />
-                  </div>
-                )}
+                <details className="mt-3 rounded-lg border border-border p-3 text-sm">
+                  <summary className="cursor-pointer font-semibold text-primary">查看订单详情与发货信息</summary>
+                  <dl className="mt-3 space-y-2 break-all text-xs">
+                    <div><dt className="inline text-muted-foreground">订单号 </dt><dd className="inline font-mono">{o.id}</dd></div>
+                    <div><dt className="inline text-muted-foreground">支付方式 </dt><dd className="inline">{o.payment_method ? PAYMENT_LABEL[o.payment_method] ?? o.payment_method : '尚未选择'}</dd></div>
+                    <div><dt className="inline text-muted-foreground">下单时间 </dt><dd className="inline">{new Date(o.created_at).toLocaleString('zh-CN')}</dd></div>
+                    {o.confirmed_at && <div><dt className="inline text-muted-foreground">到账时间 </dt><dd className="inline">{new Date(o.confirmed_at).toLocaleString('zh-CN')}</dd></div>}
+                    <div><dt className="inline text-muted-foreground">订单金额 </dt><dd className="inline">¥{Number(o.amount).toFixed(2)}</dd></div>
+                    <div><dt className="inline text-muted-foreground">订单状态 </dt><dd className="inline">{o.status === 'paid_pending_delivery' ? '已收款，待交付' : st.label}</dd></div>
+                  </dl>
+                  {o.status === 'completed' && o.delivery_text && (
+                    <section className="mt-3 rounded-lg bg-surface p-3">
+                      <h3 className="font-semibold">交付内容</h3>
+                      <p className="mt-2 whitespace-pre-wrap break-words">{o.delivery_text}</p>
+                    </section>
+                  )}
+                  {o.status === 'completed' && o.card_secret && (
+                    <div className="mt-3">
+                      <DeliveryPanel orderId={o.id} cardSecret={o.card_secret} redeemUrl={typeof snap.redeem_url === 'string' && /^https?:\/\//i.test(snap.redeem_url) ? snap.redeem_url : null} />
+                    </div>
+                  )}
+                </details>
               </li>
             );
           })}

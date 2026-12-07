@@ -3,6 +3,7 @@ export interface Category {
   slug: string; name: string; description: string | null; sort_order: number;
 }
 export interface Product {
+  fulfillment_mode?: 'card' | 'text'; email_delivery?: boolean;
   id: string; category_slug: string | null; badge: string | null;
   title: string; subtitle: string | null; price: number; original_price: number | null;
   cover_url: string | null; redeem_url?: string | null; parent_code?: string | null; delivery_method: string; stock_level: 'many' | 'some' | 'few';
@@ -33,6 +34,7 @@ export interface OrderRow {
   /** true = 余额充值订单，到账后入钱包而非发卡 */
   is_recharge?: boolean;
   status: 'pending_payment' | 'pay_processing' | 'paid_pending_delivery' | 'completed' | 'closed';
+  delivery_text?: string | null;
   card_secret: string | null; timeline: { at: string; label: string }[];
   /** 支付时限截止时刻；NULL = 本功能上线前的老订单，不限时 */
   expires_at?: string | null;
@@ -66,6 +68,7 @@ export interface ProfileRow {
 
 /** 商品编辑表单态：所有字段以字符串承载，保存时再转回 Product 的行类型 */
 export interface ProductDraft {
+  fulfillment_mode: 'card' | 'text'; email_delivery: boolean;
   id: string;
   category_slug: string;
   badge: string;

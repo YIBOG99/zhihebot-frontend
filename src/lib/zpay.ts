@@ -73,7 +73,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
         : '支付暂不可用，请稍后重试。');
   }
   if (checkout.method !== 'POST' || checkout.action !== 'https://zpayz.cn/submit.php' ||
-      !checkout.fields || !/^[0-9]{32}$/.test(checkout.fields.out_trade_no)) {
+      !checkout.fields || !/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(checkout.fields.out_trade_no)) {
     throw new Error('未能打开支付平台，请稍后重试。');
   }
   try {

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 export const Route = createFileRoute('/_layout/pay/zpay-return')({
   validateSearch: (search: Record<string, unknown>) => ({
-    out_trade_no: typeof search.out_trade_no === 'string' && /^[0-9]{32}$/.test(search.out_trade_no)
+    out_trade_no: typeof search.out_trade_no === 'string' && /^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(search.out_trade_no)
       ? search.out_trade_no : '',
   }),
   component: ZpayReturn,

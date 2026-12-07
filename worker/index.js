@@ -67,6 +67,33 @@ async function pushWecomOrders(db,orderId=null) {
  }));
 }
 
+function deliveryMailReady(env) {
+ return Boolean(env.RESEND_API_KEY?.trim() && env.RESEND_FROM?.trim());
+}
+
+async function sendDeliveryEmails(db,env) {
+ const rows=await db("rpc/claim_delivery_emails",{});
+ await Promise.all(rows.map(async (job)=>{
+  let sent=false;
+  try {
+   const link=typeof job.redeem_url==="string" && /^https?:\/\//i.test(job.redeem_url) ? job.redeem_url : "";
+   const response=await fetch("https://api.resend.com/emails",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+    headers:{Authorization:"Bearer "+env.RESEND_API_KEY.trim(),"Content-Type":"application/json","Idempotency-Key":"order-delivery/"+job.order_id},
+    body:JSON.stringify({
+     from:env.RESEND_FROM.trim(),to:[job.recipient],subject:"智核商城订单已交付 "+job.order_id,
+     text:[job.title,job.body,link&&"兑换地址 "+link].filter(Boolean).join("\n\n"),
+    }),
+   });
+   sent=response.ok && typeof (await response.json()).id==="string";
+   if(!sent)console.warn("Resend delivery deferred",response.status);
+  }catch {
+   console.warn("Resend delivery deferred");
+  }
+  await db("rpc/complete_delivery_email",{_order_id:job.order_id,_lease:job.lease,_sent:sent});
+ }));
+}
+
 async function createOrder(request,env,ctx) {
  if(request.method!=="POST")return json({message:"请求方式无效"},405,{Allow:"POST"});
  if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
@@ -114,6 +141,7 @@ export default {
   const jobs=[];
   if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
   if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(pushWecomOrders(db));
+  if(deliveryMailReady(env)&&env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(sendDeliveryEmails(db,env));
   await Promise.allSettled(jobs);
  },
  async fetch(request,env,ctx) {
@@ -132,7 +160,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"account-recovery-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"unified-delivery-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

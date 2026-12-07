@@ -94,7 +94,7 @@ export function AccountPage() {
         )}
 
         <ProfileSummaryCard
-          username={user.username}
+          username={user.displayName || (/^u_[a-z0-9]+/i.test(user.username) ? '用户' : user.username)}
           profile={profile}
           emailConfirmedAt={emailConfirmedAt}
           totalSpent={stats.totalSpent}

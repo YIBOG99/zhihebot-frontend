@@ -39,7 +39,7 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
   }
 
   async function find(orderNo) {
-    if (!/^[0-9]{32}$/.test(orderNo ?? "")) return null;
+    if (!/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(orderNo ?? "")) return null;
     const rows = await db("zpay_transactions?select=provider_order_no,provider_trade_no,channel,amount,state,order_id,last_checked_at&provider_order_no=eq." + orderNo);
     return rows[0] ?? null;
   }

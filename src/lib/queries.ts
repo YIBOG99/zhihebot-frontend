@@ -38,6 +38,8 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
     original_price: str(p.original_price),
     cover_url: str(p.cover_url),
     redeem_url: str(p.redeem_url),
+    fulfillment_mode: p.fulfillment_mode === 'text' ? 'text' : 'card',
+    email_delivery: p.email_delivery === true,
     stock_level: (p.stock_level === 'some' || p.stock_level === 'few' ? p.stock_level : 'many') as ProductDraft['stock_level'],
     sold_base: str(p.sold_base ?? 0),
     tips_title: str(p.tips_title), tips_body: str(p.tips_body),
@@ -133,28 +135,12 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
   };
 }
 
-/** 保存商品编辑（走 RLS admins_write_products）。失败时抛带原因的 Error */
-export async function saveProduct(id: string, draft: ProductDraft): Promise<void> {
-  const { error } = await supabase.from('products').update(draftToPayload(draft) as never).eq('id', id);
-  if (error) {
-    console.error('[saveProduct] failed:', error.code, error.message);
-    throw new Error(`${error.code ?? ''} ${error.message}`.trim());
-  }
-  console.log('[saveProduct] ok, id =', id);
-}
-
-/** 新增商品。先查重再插入，避免主键冲突报晦涩错误 */
-export async function createProduct(draft: ProductDraft): Promise<void> {
-  const id = draft.id.trim();
-  const { data: exist, error: qErr } = await supabase.from('products').select('id').eq('id', id).maybeSingle();
-  if (qErr) throw new Error(`${qErr.code ?? ''} ${qErr.message}`.trim());
-  if (exist) throw new Error(`商品 ID「${id}」已存在，请换一个`);
-  const { error } = await supabase.from('products').insert({ id, ...draftToPayload(draft) } as never);
-  if (error) {
-    console.error('[createProduct] failed:', error.code, error.message);
-    throw new Error(`${error.code ?? ''} ${error.message}`.trim());
-  }
-  console.log('[createProduct] ok, id =', id);
+export async function saveProductDelivery(draft: ProductDraft, body: string, isNew: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_save_product_delivery', {
+    _id: draft.id.trim(), _payload: draftToPayload(draft) as never, _create: isNew,
+    _mode: draft.fulfillment_mode, _body: body, _email: draft.email_delivery,
+  });
+  if (error) throw new Error(error.code === '23505' ? '商品 ID 已存在，请更换。' : error.message);
 }
 
 /** 订单操作 RPC 结果：PostgREST 对 TABLE(ok,message) 的 ok 列序列化不可靠，

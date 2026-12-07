@@ -225,6 +225,7 @@ export function CheckoutPage() {
       toast.error('在线支付尚未开放，请稍后再试');
       return;
     }
+    if (product?.email_delivery && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast.error('此商品需要有效的收件邮箱'); return; }
     if (!email && !phone) { toast.error('请至少填写邮箱或手机号'); return; }
     // 本地验证码用于防止误提交，不依赖远程接口。服务器仍负责订单频率限制。
     const captchaOn = true;
@@ -625,7 +626,7 @@ export function CheckoutPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">邮箱（与手机号二选一）</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
+              <input type="email" required={product.email_delivery} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
                 className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
             </div>
             <div>
@@ -765,7 +766,7 @@ export function CheckoutPage() {
               <span className="text-sm font-semibold text-foreground">应付金额</span>
               <span className="price-tag text-2xl"><span className="currency">¥</span>{(total + hostedFee).toFixed(2)}</span>
             </div>
-            {zpay && <p className="pt-1 text-xs text-muted-foreground">付款后自动核账。卡密不足时，补货后自动发放。</p>}
+            {zpay && <p className="pt-1 text-xs text-muted-foreground">{product.fulfillment_mode === 'text' ? '付款核实后，交付文本会显示在订单详情。' : '付款后自动核账。卡密不足时，补货后自动发放。'}</p>}
             {!zpay && <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">
               支付宝类通道需加收 {feeRate}% 渠道手续费，具体金额在你选择支付方式后显示。
             </p>}

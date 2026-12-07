@@ -1,4 +1,7 @@
 // 个人中心顶部卡：头像 + 用户名 + 邮箱（脱敏）+ 验证状态徽标 + 注册时间 + 累计消费
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { supabase } from '@/supabase/client';
 import { Link } from '@tanstack/react-router';
 import { LayoutDashboard, ShieldCheck, ShieldAlert } from 'lucide-react';
 import type { ProfileRow } from '@/lib/types';
@@ -14,6 +17,29 @@ interface Props {
 }
 
 export function ProfileSummaryCard({ username, profile, emailConfirmedAt, totalSpent, isAdmin }: Props) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function saveName(event: React.FormEvent) {
+    event.preventDefault();
+    const name = draft.trim();
+    if (!name || name.length > 32 || /[\x00-\x1f\x7f]/.test(name)) {
+      toast.error('请输入 1–32 个字符的昵称');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { display_name: name } });
+      if (error) throw error;
+      setEditing(false);
+      toast.success('昵称已更新');
+    } catch {
+      toast.error('昵称保存失败，请重试');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const email = profile?.email ?? null;
   const virtual = isVirtualEmail(email);
   const joinedAt = profile?.created_at ? new Date(profile.created_at).toLocaleDateString('zh-CN') : null;
@@ -31,7 +57,8 @@ export function ProfileSummaryCard({ username, profile, emailConfirmedAt, totalS
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-xl font-bold text-foreground">{username || '用户'}</h1>
+            <h1 className="break-all text-xl font-bold text-foreground">{username || '用户'}</h1>
+            {!editing && <button type="button" className="text-xs text-primary" onClick={() => { setDraft(username === '用户' ? '' : username); setEditing(true); }}>修改昵称</button>}
             {virtual ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">
                 <ShieldAlert size={11} /> 未绑定真实邮箱
@@ -46,6 +73,13 @@ export function ProfileSummaryCard({ username, profile, emailConfirmedAt, totalS
               </span>
             )}
           </div>
+
+          {editing && <form onSubmit={(event) => void saveName(event)} className="mt-3 flex flex-wrap gap-2">
+            <input aria-label="昵称" maxLength={32} value={draft} onChange={(event) => setDraft(event.target.value)}
+              className="min-w-0 flex-1 rounded-md border border-border bg-input px-2 py-1 text-sm" />
+            <button type="submit" disabled={saving} className="text-xs text-primary">{saving ? '保存中…' : '保存'}</button>
+            <button type="button" disabled={saving} onClick={() => setEditing(false)} className="text-xs text-muted-foreground">取消</button>
+          </form>}
 
           <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground">
             {virtual ? '账号标识：用户名（无邮箱）' : maskEmail(email)}
