@@ -10,8 +10,8 @@ export function active(env) {
 
 export function matchQuery(data, attempt) {
   const channel = CHANNELS[attempt.channel];
-  if (!channel || !data || data.param !== (attempt.param ?? attempt.channel) || String(data.code) !== "1" || String(data.status) !== "1" ||
-      String(data.pid) !== PID || data.type !== channel.type ||
+  if (!channel || !data || (data.param != null && data.param !== "" && data.param !== (attempt.param ?? attempt.channel)) || String(data.code) !== "1" || String(data.status) !== "1" ||
+      (data.pid != null && data.pid !== "" && String(data.pid) !== PID) || data.type !== channel.type ||
       data.out_trade_no !== attempt.provider_order_no ||
       typeof data.trade_no !== "string" || !data.trade_no || data.trade_no.length > 128 ||
       (data.cid != null && String(data.cid) !== channel.cid) ||
@@ -40,8 +40,17 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
 
   async function find(orderNo) {
     if (!/^[0-9]{32}$/.test(orderNo ?? "")) return null;
-    const rows = await db("zpay_transactions?select=provider_order_no,provider_trade_no,channel,amount,state&provider_order_no=eq." + orderNo);
+    const rows = await db("zpay_transactions?select=provider_order_no,provider_trade_no,channel,amount,state,order_id,last_checked_at&provider_order_no=eq." + orderNo);
     return rows[0] ?? null;
+  }
+
+  async function reconcile(attempt, key) {
+    if (attempt.state === "paid") {
+      await fulfill(attempt);
+    } else {
+      const data = await query(attempt.provider_order_no, key);
+      if (matchQuery(data, attempt)) await settle(attempt, data.trade_no);
+    }
   }
 
   return {
@@ -65,7 +74,7 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
         channel: result.channel,
         orderNo: result.provider_order_no,
         amount: String(result.amount),
-        name: result.name,
+        name: Array.from(result.name).slice(0, 81).join("") + " " + orderNo,
       }, key, digest);
     },
 
@@ -80,7 +89,7 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       if (fields.pid !== PID || fields.trade_status !== "TRADE_SUCCESS" ||
           !await verifySignature(fields, key, digest)) return false;
       const attempt = await find(fields.out_trade_no);
-      if (!attempt || fields.param !== attempt.channel || !await validatePaidNotification(fields, {
+      if (!attempt || (fields.param && fields.param !== attempt.channel) || !await validatePaidNotification(fields, {
         channel: attempt.channel,
         orderNo: attempt.provider_order_no,
         amount: String(attempt.amount),
@@ -88,26 +97,32 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       }, key, digest)) return false;
       if (["settled", "paid", "review"].includes(attempt.state) &&
           attempt.provider_trade_no === fields.trade_no) return true;
-      const data = await query(attempt.provider_order_no, key);
-      if (!matchQuery(data, attempt) || data.trade_no !== fields.trade_no) return false;
       return settle(attempt, fields.trade_no);
     },
 
-    async status(orderNo) {
-      const attempt = await find(orderNo);
-      return attempt?.state ?? null;
+    async status(orderNo, key) {
+      let attempt = await find(orderNo);
+      if (!attempt) return null;
+      if (key && attempt.state === "created" &&
+          (!attempt.last_checked_at || Date.now() - Date.parse(attempt.last_checked_at) >= 30000)) {
+        const claimed = await db("rpc/zpay_claim_return_check", { _provider_order_no: orderNo });
+        if (claimed) {
+          try {
+            await reconcile(attempt, key);
+            attempt = await find(orderNo) ?? attempt;
+          } catch {
+            console.warn("ZPAY return reconciliation will retry");
+          }
+        }
+      }
+      return { state: attempt.state, order: attempt.order_id };
     },
 
     async sweep(key) {
       const attempts = await db("rpc/zpay_pick_reconciliation", {});
       await Promise.all(attempts.map(async attempt => {
         try {
-          if (attempt.state === "paid") {
-            await fulfill(attempt);
-          } else {
-            const data = await query(attempt.provider_order_no, key);
-            if (matchQuery(data, attempt)) await settle(attempt, data.trade_no);
-          }
+          await reconcile(attempt, key);
         } catch {
           console.warn("ZPAY reconciliation will retry", attempt.provider_order_no);
         }

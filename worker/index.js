@@ -118,6 +118,10 @@ export default {
  },
  async fetch(request,env,ctx) {
   const path=new URL(request.url).pathname;
+  if(path==="/pay/zpay-return"&&request.method==="GET"&&ready(env)&&new URL(request.url).searchParams.has("sign")){
+   const payment=paymentRuntime({db:database(env),userId});
+   ctx.waitUntil(payment.notify(request.url,env.ZPAY_KEY).catch(()=>console.warn("ZPAY signed return could not complete")));
+  }
   if(path==="/api/zpay/order")return createOrder(request,env,ctx);
   if(path==="/pay/quick"){
    if(request.method==="GET")return Response.redirect(new URL("/",request.url),302);
@@ -128,7 +132,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"order-operations-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"zpay-reconciliation-v2"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -168,8 +172,8 @@ export default {
      return new Response(ok?"success":"fail",{status:ok?200:400,headers:{"Cache-Control":"no-store","Content-Type":"text/plain"}});
     }
     if(status){
-     const state=await payment.status(new URL(request.url).searchParams.get("out_trade_no"));
-     return state?json({state}):json({error:"NOT_FOUND"},404);
+     const state=await payment.status(new URL(request.url).searchParams.get("out_trade_no"),env.ZPAY_KEY);
+     return state?json(state):json({error:"NOT_FOUND"},404);
     }
     const checkout=await payment.start(request,env.ZPAY_KEY,pilot);
     return checkout?.action?json(checkout):json({error:checkout?.error??"ORDER_UNAVAILABLE"},409);

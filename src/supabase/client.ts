@@ -5,6 +5,14 @@ import type { Database, Json } from './types';
 
 type StoreDatabase = Database & {
   public: {
+    Tables: {
+      zpay_transactions: {
+        Row: { provider_order_no: string; provider_trade_no: string | null; order_id: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+    };
     Functions: {
       admin_find_orders_by_card: { Args: { _code: string }; Returns: Json };
       fresh_order_lookup: {

@@ -181,7 +181,7 @@ export function OrderLookupPage() {
 
             {order.status === 'pending_payment' && (
               <div className="rounded-xl border border-warning/30 bg-warning/5 p-4">
-                <p className="text-sm text-warning">订单尚未付款，请在结算页完成转账后等待核账。</p>
+                <p className="text-sm text-warning">{order.payment_method?.startsWith('zpay_') ? '暂未核实到账。若已付款，请勿重复支付，稍后刷新订单状态。' : '订单尚未付款，请在结算页完成付款。'}</p>
                 {!!order.expires_at && new Date(order.expires_at) > new Date() && (
                   <PayCountdownBar expiresAt={order.expires_at} />
                 )}

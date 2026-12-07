@@ -11,18 +11,19 @@ export const Route = createFileRoute('/_layout/pay/zpay-return')({
 
 function ZpayReturn() {
   const { out_trade_no: providerOrder } = Route.useSearch();
-  const { data: state } = useQuery({
+  const { data: payment } = useQuery({
     queryKey: ['zpay', 'status', providerOrder],
     enabled: !!providerOrder,
     queryFn: async () => {
       const response = await fetch('/api/zpay/status?out_trade_no=' + providerOrder, { cache: 'no-store' });
       if (!response.ok) throw new Error('订单状态暂不可用');
-      return (await response.json()).state as string;
+      return await response.json() as { state: string; order?: string };
     },
-    refetchInterval: ({ state }) => state.data === 'settled' || state.data === 'review' ? false : 5000,
+    refetchInterval: ({ state }) => state.data?.state === 'settled' || state.data?.state === 'review' ? false : 5000,
   });
-  let order: string | undefined;
-  try { order = sessionStorage.getItem('zpay:' + providerOrder) ?? undefined; } catch { /* optional */ }
+  const state = payment?.state;
+  let order = payment?.order;
+  try { order ??= sessionStorage.getItem('zpay:' + providerOrder) ?? undefined; } catch { /* optional */ }
   const heading = !providerOrder ? '查询付款结果' : state === 'settled' ? '支付成功'
     : state === 'paid' ? '已确认收款，等待交付' : state === 'review' ? '订单需要人工复核' : '核账中';
   return (

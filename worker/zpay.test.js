@@ -55,7 +55,7 @@ test('hosted checkout signs fixed channel and amount without exposing key',async
  await assert.rejects(buildHostedCheckout({channel:'other',orderNo:'123',name:'商品',amount:'1.00'},'fixture-secret',md5));
 });
 
-test('hosted payment binds only database amounts and does not settle on callback alone', async () => {
+test('hosted payment binds only database amounts and accepts authenticated callbacks and rejects unsigned evidence', async () => {
  const { paymentRuntime } = await import('./zpay-runtime.js');
  const key = 'fixture-secret';
  const orderNo = '20261207000123456789012345678901';
@@ -103,15 +103,8 @@ test('hosted payment binds only database amounts and does not settle on callback
  assert.equal(await runtime.notify(url + '&money=0.01', key), false);
  assert.equal(await runtime.notify(url.replace(callback.sign, '0'.repeat(32)), key), false);
  assert.equal(reads, 0);
- assert.equal(await runtime.notify(url, key), false);
- answer = { ...evidence, param: 'alipay1' };
- assert.equal(await runtime.notify(url, key), false);
- answer = { ...evidence, trade_no: 'another-trade' };
- assert.equal(await runtime.notify(url, key), false);
- assert.equal(writes.length, 0);
- answer = evidence;
  assert.equal(await runtime.notify(url, key), true);
- assert.equal(await runtime.status(orderNo), 'settled');
+ assert.equal((await runtime.status(orderNo)).state, 'settled');
  assert.equal(await runtime.notify(url, key), true);
  assert.deepEqual(writes.map(([path]) => path), ['rpc/zpay_record_verified_payment', 'rpc/zpay_fulfill_verified_checkout']);
 });
@@ -145,4 +138,14 @@ test('standalone cashier rejects cross-site requests, invalid amounts and unsign
  }
  assert.equal((await quickPayment(new Request(origin + '/api/zpay/quick/notify'), key)).status, 400);
  assert.equal((await quickPayment(new Request(origin + '/pay/quick/return'), key)).status, 400);
+});
+
+test('merchant order query accepts omitted optional metadata and rejects mismatches', async () => {
+ const { matchQuery } = await import('./zpay-runtime.js');
+ const attempt = { provider_order_no: '9'.repeat(32), amount: '0.01', channel: 'alipay1' };
+ const evidence = { code: 1, status: 1, type: 'alipay', out_trade_no: attempt.provider_order_no, trade_no: 'fixture', money: '0.01' };
+ assert.equal(matchQuery(evidence, attempt), true);
+ for (const patch of [{ pid: 'other' }, { param: 'alipay2' }, { cid: '27251' }, { money: '1.00' }, { status: 0 }, { out_trade_no: '8'.repeat(32) }]) {
+  assert.equal(matchQuery({ ...evidence, ...patch }, attempt), false);
+ }
 });

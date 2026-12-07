@@ -330,7 +330,7 @@ function OrdersTab() {
   async function load() {
     setLoading(true);
     setErr(null);
-    let q = supabase.from('orders').select('*,order_client_meta(ip,country,region,city)').order('created_at', { ascending: false }).limit(100);
+    let q = supabase.from('orders').select('*,order_client_meta(ip,country,region,city),zpay_transactions(provider_order_no,provider_trade_no)').order('created_at', { ascending: false }).limit(100);
     if (filter !== 'all') q = q.eq('status', filter);
     if (range !== 'all') {
       const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
@@ -343,7 +343,14 @@ function OrdersTab() {
     const kw = search.trim();
     if (kw) {
       const like = `%${kw.replace(/[%,_()."\\]/g, '')}%`;
-      q = q.or(`id.ilike.${like},contact_email.ilike.${like},contact_phone.ilike.${like}`);
+      if (/^[0-9]{32}$/.test(kw)) {
+        const { data: payment, error } = await supabase.from('zpay_transactions')
+          .select('order_id').eq('provider_order_no', kw).maybeSingle();
+        if (error) { setErr(error.message); setOrders([]); setLoading(false); return; }
+        q = q.eq('id', payment?.order_id ?? kw);
+      } else {
+        q = q.or(`id.ilike.${like},contact_email.ilike.${like},contact_phone.ilike.${like}`);
+      }
     }
     const { data, error } = await q;
     if (error) { console.error('[Admin orders] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
@@ -500,7 +507,7 @@ function OrdersTab() {
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input value={search} onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
-              placeholder="订单号 / 邮箱 / 手机，回车搜索"
+              placeholder="商城或支付平台订单号 / 邮箱 / 手机"
               className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
           </div>
         </div>
@@ -531,6 +538,12 @@ function OrdersTab() {
                       </p>
                     )}
                     <p className="font-mono text-xs text-muted-foreground">{o.id}</p>
+                    {o.zpay_transactions && (
+                      <div className="space-y-1 break-all text-xs text-muted-foreground">
+                        <p>支付平台订单号 <span className="font-mono">{o.zpay_transactions.provider_order_no}</span></p>
+                        {o.zpay_transactions.provider_trade_no && <p>支付平台交易号 <span className="font-mono">{o.zpay_transactions.provider_trade_no}</span></p>}
+                      </div>
+                    )}
                     <p className="mt-1 text-sm font-semibold text-foreground">{String(snap.title ?? o.product_id)} × {o.quantity}</p>
                     {/* 客户信息：邮箱 / 手机号 / 备注 / 来源 / 下单时间，缺失显示「未留」 */}
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">

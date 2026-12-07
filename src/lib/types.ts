@@ -15,6 +15,7 @@ export interface OrderClientMeta {
   ip: string | null; country: string | null; region: string | null; city: string | null;
 }
 export interface OrderRow {
+  zpay_transactions?: { provider_order_no: string; provider_trade_no: string | null } | null;
   order_client_meta?: OrderClientMeta | null;
   id: string; user_id: string | null; product_id: string | null;
   product_snapshot: Record<string, unknown>; quantity: number;
