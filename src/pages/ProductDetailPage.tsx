@@ -1,6 +1,6 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ShoppingCart, ShieldCheck, Clock, Zap, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
-import { useProduct, useCategories, useProducts, useStoreMetrics } from '@/lib/queries';
+import { useProduct, useCategories, useProducts, useProductVariants, useStoreMetrics } from '@/lib/queries';
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
@@ -12,7 +12,8 @@ export function ProductDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { data: product, isLoading } = useProduct(id);
   const { data: categories = [] } = useCategories();
-  const { data: catalog = [] } = useProducts(product?.category_slug ?? undefined);
+  const groupId = product?.parent_code || product?.id;
+  const { data: variants = [] } = useProductVariants(groupId);
 
   const { data: metrics } = useStoreMetrics();
 
@@ -28,8 +29,7 @@ export function ProductDetailPage() {
   );
 
   const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
-  const groupId = product.parent_code || product.id;
-  const variants = catalog.filter(item => item.id === groupId || item.parent_code === groupId);
+
   const category = categories.find((c) => c.slug === product.category_slug);
   const discount = product.original_price && Number(product.original_price) > Number(product.price)
     ? Math.round((1 - Number(product.price) / Number(product.original_price)) * 100) : null;
@@ -53,8 +53,8 @@ export function ProductDetailPage() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
           {/* Left: cover */}
           <div className="reveal-left">
-            <div className="glow-frame overflow-hidden rounded-2xl border border-border bg-surface-2">
-              <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="w-full aspect-[16/9] object-cover" />
+            <div className="product-media">
+              <img src={product.cover_url || PRODUCT_PLACEHOLDER} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full" />
             </div>
             <OrderFlowPanel />
             {/* Trust strip */}
@@ -107,7 +107,7 @@ export function ProductDetailPage() {
                   {variants.map(variant => (
                     <Link key={variant.id} to="/product/$id" params={{ id: variant.id }}
                       aria-current={variant.id === product.id ? 'page' : undefined}
-                      className="rounded-lg border border-border px-3 py-2 text-xs aria-[current=page]:border-primary">
+                      className="spec-chip">
                       {variant.title} · ¥{formatYuan(variant.price)}
                     </Link>
                   ))}

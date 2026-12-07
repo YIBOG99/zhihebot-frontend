@@ -295,3 +295,64 @@
 @media (prefers-reduced-motion: reduce) {
   .home-glitch-echo, .home-glitch-core { animation: none; }
 }
+
+/* Product media follows the image's intrinsic aspect ratio, including tall instructions. */
+.product-media {
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: .9rem;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+  background: var(--surface);
+}
+.product-media img { max-inline-size: 100%; block-size: auto; }
+.spec-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--surface);
+  padding: .45rem .85rem;
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+.spec-chip:hover, .spec-chip[aria-current], .spec-chip[aria-pressed="true"] {
+  border-color: var(--ring);
+  background: color-mix(in oklab, var(--primary) 14%, var(--surface));
+  color: var(--foreground);
+}
+.storefront-shell {
+  --font-sans: ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.storefront-shell :is(h1, h2, h3) { text-wrap: balance; }
+.storefront-shell .product-card {
+  background: linear-gradient(150deg, #18273b, #12192c 60%, #1b172e);
+  border-color: color-mix(in oklab, var(--border) 85%, var(--neon-cyan));
+}
+.storefront-shell .product-card:focus-visible, .spec-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.storefront-shell {
+  --experience-ink: linear-gradient(105deg, #7ce9eb, #b1a4ff 56%, #f7b1dc);
+  --experience-action: linear-gradient(115deg, #76d9eb, #adb1ff 48%, #d3a3fb);
+}
+.storefront-shell .store-header {
+  background: linear-gradient(110deg, #0c1826f5, #1b1831f5 72%, #122435f5);
+  box-shadow: 0 6px 24px #080b1a55;
+}
+.storefront-shell .store-header .nav-pill[aria-current="page"] {
+  color: var(--neon-cyan);
+  background: #172d40;
+}
+.storefront-shell .clause-block {
+  background: linear-gradient(140deg, #182237, #14192b 65%, #1b172c);
+}
+.storefront-shell .product-media + .order-flow-panel { margin-top: 1rem; }
+@media (max-width: 639px) {
+  .storefront-shell .store-header > div:first-child { height: 3.9rem; }
+  .storefront-shell .quantum-home .quantum-hero > div.relative { padding-block: 2.75rem 2rem; }
+}

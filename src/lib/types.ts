@@ -2,7 +2,10 @@
 export interface Category {
   slug: string; name: string; description: string | null; sort_order: number;
 }
+export type ProductImageSection = 'tips' | 'risk' | 'official' | 'support';
+
 export interface Product {
+  detail_images?: Partial<Record<ProductImageSection, string>>;
   fulfillment_mode?: 'card' | 'text'; email_delivery?: boolean;
   id: string; category_slug: string | null; badge: string | null;
   title: string; subtitle: string | null; price: number; original_price: number | null;
@@ -71,6 +74,7 @@ export interface ProfileRow {
 
 /** 商品编辑表单态：所有字段以字符串承载，保存时再转回 Product 的行类型 */
 export interface ProductDraft {
+  detail_images: Partial<Record<ProductImageSection, string>>;
   fulfillment_mode: 'card' | 'text'; email_delivery: boolean;
   id: string;
   category_slug: string;
@@ -120,7 +124,7 @@ export interface BlockedCustomer {
 }
 /** 可疑买家统计行（admin_suspect_buyers RPC） */
 export interface SuspectBuyer {
-  contact_type: 'email' | 'phone';
+  contact_type: 'email' | 'phone' | 'user';
   contact_value: string;
   display_value: string;
   total_orders: number;

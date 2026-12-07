@@ -47,6 +47,7 @@ export function useInvalidateShop() {
   return () => {
     qc.invalidateQueries({ queryKey: ['products'] });
     qc.invalidateQueries({ queryKey: ['product'] });
+    qc.invalidateQueries({ queryKey: ['product-variants'] });
     qc.invalidateQueries({ queryKey: ['categories'] });
     qc.invalidateQueries({ queryKey: ['store-metrics'] });
   };
@@ -57,6 +58,7 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
   return {
     id: str(p.id),
+    detail_images: (p.detail_images as ProductDraft['detail_images']) ?? {},
     category_slug: str(p.category_slug),
     badge: str(p.badge),
     title: str(p.title),
@@ -135,6 +137,7 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
     category_slug: nz(d.category_slug),
     badge: nz(d.badge),
     title: d.title.trim(),
+    detail_images: d.detail_images,
     subtitle: nz(d.subtitle),
     price: Number(d.price),
     original_price: nz(d.original_price) === null ? null : Number(d.original_price),
@@ -162,8 +165,9 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
   };
 }
 
-export async function saveProductDelivery(draft: ProductDraft, body: string, isNew: boolean): Promise<void> {
-  const { error } = await supabase.rpc('admin_save_product_delivery', {
+export async function saveProductDelivery(draft: ProductDraft, body: string, isNew: boolean, children: string[] | null): Promise<void> {
+  const { error } = await supabase.rpc('admin_save_product_catalog', {
+    _children: children,
     _id: draft.id.trim(), _payload: draftToPayload(draft) as never, _create: isNew,
     _mode: draft.fulfillment_mode, _body: body, _email: draft.email_delivery,
   });
@@ -280,6 +284,7 @@ export function useSuspectBuyers(threshold: number, enabled = true) {
   return useQuery({
     queryKey: ['suspect-buyers', threshold],
     enabled,
+    refetchInterval: 20_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('admin_suspect_buyers', { _threshold: Math.max(1, Math.floor(threshold) || 5) });
       if (error) {
@@ -390,21 +395,32 @@ export function useProducts(categorySlug?: string) {
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
       try {
-        let q = supabase.from('products').select('*').eq('is_active', true).order('sort_order');
+        let q = supabase.from('products').select('*').eq('is_active', true).is('parent_code', null).order('sort_order');
         if (categorySlug) q = q.eq('category_slug', categorySlug);
         const { data, error } = await q;
         if (error) throw error;
-        const remote = (data ?? []) as unknown as Product[];
-        // A fresh standalone Supabase project may not have been seeded yet.
-        // Keep the storefront usable until the admin imports the catalog snapshot.
-        if (remote.length === 0) return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
-        return remote;
+        return (data ?? []) as unknown as Product[];
       } catch (error) {
         console.warn('[useProducts] remote failed, falling back to exported snapshot:', error);
         return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
       }
     },
     staleTime: 60_000,
+  });
+}
+
+export function useProductVariants(groupId: string | undefined) {
+  return useQuery({
+    queryKey: ['product-variants', groupId],
+    enabled: Boolean(groupId),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('products')
+        .select('id,title,price,parent_code').eq('is_active', true)
+        .or(`id.eq.${groupId},parent_code.eq.${groupId}`).order('sort_order');
+      if (error) throw error;
+      return (data ?? []) as unknown as Pick<Product, 'id' | 'title' | 'price' | 'parent_code'>[];
+    },
   });
 }
 
@@ -417,14 +433,14 @@ export function useProduct(id: string) {
     .map(([, products]) => products?.find((product) => product.id === id))
     .find((product): product is Product => Boolean(product));
   const localProduct = DEMO_PRODUCTS.find((product) => product.id === id);
-  const initialProduct = cachedProduct ?? localProduct;
+  const initialProduct = cachedProduct ?? (PUBLIC_SNAPSHOT_MODE ? localProduct : undefined);
 
   return useQuery({
     queryKey: ['product', id],
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return localProduct;
       try {
-        const { data, error } = await supabase.from('products').select('*').eq('id', id).single();
+        const { data, error } = await supabase.from('products').select('*').eq('id', id).eq('is_active', true).maybeSingle();
         if (error) throw error;
         return data as unknown as Product;
       } catch (error) {

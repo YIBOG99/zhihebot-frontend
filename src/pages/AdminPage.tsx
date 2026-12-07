@@ -1,3 +1,4 @@
+import { StoreReport } from '@/components/admin/StoreReport';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard } from 'lucide-react';
@@ -102,12 +103,13 @@ function LoadFail({ msg, onRetry }: { msg: string; onRetry?: () => void }) {
 /* ── Overview ── */
 function OverviewTab() {
   const dash = useAdminDashboard(30);
-  if (dash.isLoading) return <StatsSkeleton />;
-  if (dash.isError || !dash.data) {
-    const msg = dash.error?.message || '管理员看板数据不可用';
-    return <LoadFail msg={msg} onRetry={() => { void dash.refetch(); }} />;
-  }
-  return <div className="space-y-6"><StatsBoard data={dash.data} /><SystemHealthPanel /></div>;
+  return <div className="space-y-6">
+    <StoreReport />
+    {dash.isLoading ? <StatsSkeleton /> : dash.isError || !dash.data
+      ? <LoadFail msg={dash.error?.message || '管理员看板数据不可用'} onRetry={() => { void dash.refetch(); }} />
+      : <StatsBoard data={dash.data} />}
+    <SystemHealthPanel />
+  </div>;
 }
 
 /* ── Orders ── */
@@ -184,7 +186,7 @@ function OrdersTab() {
   const refundTimerRef = useRef<number | null>(null);
   const blockedQ = useBlockedCustomers();
   const invalidateBlocklist = useInvalidateBlocklist();
-  /** 高危客户标记：与黑名单 Tab 同一阈值口径（未支付数 ≥ 5），命中的联系方式整行标红 */
+  /** 超过五单且无收款记录的客户标红。 */
   const SUSPECT_THRESHOLD = 5;
   const suspectsQ = useSuspectBuyers(SUSPECT_THRESHOLD);
 
@@ -204,7 +206,8 @@ function OrdersTab() {
     const email = (o.contact_email ?? '').trim().toLowerCase();
     const phone = (o.contact_phone ?? '').replace(/[^0-9+]/g, '').trim();
     return rows.find((s) => (s.contact_type === 'email' && email !== '' && s.contact_value === email)
-      || (s.contact_type === 'phone' && phone !== '' && s.contact_value === phone));
+      || (s.contact_type === 'phone' && phone !== '' && s.contact_value === phone)
+      || (s.contact_type === 'user' && s.contact_value === o.user_id));
   }
 
   async function doBlock(o: OrderRow) {
@@ -537,7 +540,7 @@ function OrdersTab() {
           {(suspectsQ.data?.length ?? 0) > 0 && !loading && (
             <li className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] text-warning">
               <AlertTriangle size={12} className="shrink-0" />
-              当前有 {suspectsQ.data?.length} 个联系方式未支付单数达到 {SUSPECT_THRESHOLD}，相关订单已标红；拉黑后标记自动消失。
+              超过 {SUSPECT_THRESHOLD} 单且无收款记录的客户订单已标红。
             </li>
           )}
           {orders.map((o) => {
@@ -936,6 +939,7 @@ function ProductsTab() {
         initial={editing?.draft ?? null}
         isNew={editing?.isNew ?? false}
         categories={categories}
+        products={products}
         onSaved={onSaved}
       />
     </div>

@@ -26,18 +26,28 @@ export function trackVisit(): void {
   initialized = true;
   const visitorId = getVisitorId();
 
-  const report = () => {
+  let lastDay = '';
+  const report = (force = false) => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    if (!force && day === lastDay) return;
+    lastDay = day;
     void supabase.rpc('stat_track_visit', { _visitor_id: visitorId }).then(({ error }) => {
-      if (error) console.warn('[track-visit] report failed:', error.message);
+      if (error) {
+        if (lastDay === day) lastDay = '';
+        console.warn('[track-visit] report failed:', error.message);
+      }
     });
   };
 
-  // 首次记访客；Auth 恢复/登录后再上报一次，让同一天的登录用户数也能正确去重。
-  report();
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-    if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') report();
+  // Schedule after the first render. The database retains the daily uniqueness check.
+  window.setTimeout(() => report(), 250);
+  window.addEventListener('pageshow', () => report());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') report();
   });
-
-  // Root layout is mounted for the lifetime of the app; keep the subscription alive.
-  void subscription;
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
+      window.setTimeout(() => report(true), 250);
+    }
+  });
 }

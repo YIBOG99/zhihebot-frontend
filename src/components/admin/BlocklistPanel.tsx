@@ -116,7 +116,7 @@ export function BlocklistPanel() {
   }
 
   const blockedRows = blocked.data ?? [];
-  const suspectRows = suspects.data ?? [];
+  const suspectRows = (suspects.data ?? []).filter((row) => row.contact_type !== 'user');
 
   return (
     <div className="space-y-6">
@@ -158,7 +158,7 @@ export function BlocklistPanel() {
             <span className="text-[11px] font-normal text-muted-foreground">按联系方式聚合，仅作判断参考</span>
           </h3>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-muted-foreground">告警阈值 ≥</span>
+            <span className="text-[11px] text-muted-foreground">未支付单数 &gt;</span>
             <input type="number" min={1} max={99} value={threshold}
               onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setThreshold(Math.min(99, Math.max(1, Math.floor(n)))); }}
               className="w-16 rounded-lg border border-border bg-input px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none" />
@@ -175,8 +175,10 @@ export function BlocklistPanel() {
         ) : (
           <ul className="space-y-2">
             {suspectRows.map((s: SuspectBuyer) => {
-              const key = `suspect:${s.contact_type}:${s.contact_value}`;
-              const highRisk = s.unpaid_orders >= threshold;
+              const type = s.contact_type;
+              if (type === 'user') return null;
+              const key = `suspect:${type}:${s.contact_value}`;
+              const highRisk = s.unpaid_orders > threshold;
               return (
                 <li key={key}
                   className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 ${highRisk ? 'border-danger/40 bg-danger/5' : 'border-border bg-surface-2/50'}`}>
@@ -188,8 +190,8 @@ export function BlocklistPanel() {
                   </div>
                   <ConfirmButton
                     armed={pendingKey === key}
-                    onArm={() => arm(key, () => void doBlock(s.contact_type, s.contact_value, `未支付 ${s.unpaid_orders} 单`))}
-                    onConfirm={() => void doBlock(s.contact_type, s.contact_value, `未支付 ${s.unpaid_orders} 单`)}
+                    onArm={() => arm(key, () => void doBlock(type, s.contact_value, `未支付 ${s.unpaid_orders} 单`))}
+                    onConfirm={() => void doBlock(type, s.contact_value, `未支付 ${s.unpaid_orders} 单`)}
                     pending={actingId === `block:${s.contact_type}:${s.contact_value}`}
                     idleClass="border-border text-muted-foreground hover:text-danger"
                     armedClass="border-danger/60 bg-danger/10 font-semibold text-danger"

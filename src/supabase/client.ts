@@ -21,6 +21,11 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      admin_save_product_catalog: { Args: { _id: string; _payload: Json; _create: boolean; _mode: string; _body: string; _email: boolean; _children: string[] | null }; Returns: undefined };
+      admin_store_report: { Args: { _start: string; _end: string }; Returns: {
+        days: { day: string; amount: number; visits: number }[];
+        channels: { channel: string; amount: number; orders: number }[];
+      } };
       store_public_metrics: { Args: Record<string, never>; Returns: StoreMetrics };
       admin_product_order_units: { Args: { _product_id: string }; Returns: number };
       admin_add_order_message: { Args: { _order_id: string; _body: string }; Returns: undefined };

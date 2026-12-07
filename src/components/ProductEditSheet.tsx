@@ -10,7 +10,7 @@ import {
   saveProductDelivery, useAdminProductOrderUnits, validateProductDraft,
 } from '@/lib/queries';
 import { supabase } from '@/supabase/client';
-import type { Category, ProductDraft } from '@/lib/types';
+import type { Category, Product, ProductDraft } from '@/lib/types';
 
 const PAYMENT_OPTIONS = [
   { value: 'alipay', label: '支付宝1' },
@@ -24,6 +24,7 @@ interface Props {
   /** null = 新增模式 */
   initial: ProductDraft | null;
   categories: Category[];
+  products: Product[];
   isNew: boolean;
   onSaved: (draft: ProductDraft, isNew: boolean) => Promise<void> | void;
 }
@@ -42,9 +43,12 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function ProductEditSheet({ open, onOpenChange, initial, categories, isNew, onSaved }: Props) {
+export function ProductEditSheet({ open, onOpenChange, initial, categories, products, isNew, onSaved }: Props) {
   const { data: orderUnits } = useAdminProductOrderUnits(open && !isNew ? initial?.id : undefined);
   const [d, setD] = useState<ProductDraft | null>(initial);
+  const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [children, setChildren] = useState<string[] | null>(null);
+  const [productSearch, setProductSearch] = useState('');
   const [salesInput, setSalesInput] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -55,6 +59,9 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
     if (!open || !initial) return;
     setD(initial);
     setSalesInput(null);
+    setChildren(null);
+    setUploading({});
+    setProductSearch('');
     setErrs({});
     setDeliveryText('');
     if (isNew) { setDeliveryLoad('ready'); return; }
@@ -69,12 +76,19 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
   }, [open, initial, isNew]);
 
   if (!d) return null;
+  const editedProduct = products.find((product) => product.id === initial?.id);
+  const selected = children ?? products.filter((product) => product.parent_code === d.id).map((product) => product.id);
+  const parentIds = new Set(products.map((product) => product.parent_code).filter(Boolean));
+  const options = products.filter((product) => product.id !== d.id
+    && (selected.includes(product.id) || (!product.parent_code && !parentIds.has(product.id)
+      && `${product.title} ${product.id}`.toLowerCase().includes(productSearch.trim().toLowerCase()))));
+  const imageUploadInProgress = Object.values(uploading).some(Boolean);
   const automaticSales = isNew ? 0 : orderUnits;
   const set = <K extends keyof ProductDraft>(k: K, v: ProductDraft[K]) => setD((p) => (p ? { ...p, [k]: v } : p));
   const err = (k: string) => errs[k] ? <p className={errCls}>{errs[k]}</p> : null;
 
   async function submit() {
-    if (!d || deliveryLoad !== 'ready') return;
+    if (!d || deliveryLoad !== 'ready' || imageUploadInProgress) return;
     const savedDraft = { ...d };
     if (salesInput !== null && automaticSales !== undefined) {
       savedDraft.sold_base = String(Number(salesInput) - automaticSales);
@@ -92,7 +106,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
     }
     setSaving(true);
     try {
-      await saveProductDelivery(savedDraft, deliveryText, isNew);
+      await saveProductDelivery(savedDraft, deliveryText, isNew, children);
       toast.success(isNew ? '商品已创建' : '商品已保存');
       await onSaved(savedDraft, isNew);
       onOpenChange(false);
@@ -190,7 +204,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
           <Group title="展示与状态">
             <div>
               <label className={labelCls}>详情图 / 封面图</label>
-              <ImageUploadField value={d.cover_url} onChange={(url) => set('cover_url', url)} />
+              <ImageUploadField value={d.cover_url} onUploadingChange={(pending) => setUploading((previous) => ({ ...previous, cover: pending }))} onChange={(url) => set('cover_url', url)} />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -236,14 +250,43 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
             {d.payment_methods.length === 0 && <p className={errCls}>此商品未开放支付通道</p>}
           </Group>
 
-          <Group title="详情页文案">
+          <Group title="父子商品规格">
+            {editedProduct?.parent_code ? (
+              <p className="text-sm text-muted-foreground">此商品已挂载。请在父商品「{products.find((item) => item.id === editedProduct.parent_code)?.title ?? editedProduct.parent_code}」的编辑页取消勾选。</p>
+            ) : (
+              <>
+                <input className={fieldCls} value={productSearch} onChange={(event) => setProductSearch(event.target.value)}
+                  aria-label="查找可挂载商品" placeholder="搜索可挂载商品" />
+                <div className="max-h-56 space-y-1 overflow-y-auto">
+                  {options.map((option) => (
+                    <label key={option.id} className="flex items-center gap-2 rounded-lg border border-border p-2 text-sm">
+                      <input type="checkbox" checked={selected.includes(option.id)} onChange={(event) => {
+                        setChildren(event.target.checked ? [...selected, option.id] : selected.filter((id) => id !== option.id));
+                      }} />
+                      <span>{option.title}{!option.is_active && '（已下架）'}</span>
+                    </label>
+                  ))}
+                  {!options.length && <p className="text-xs text-muted-foreground">没有可挂载的商品</p>}
+                </div>
+                <p className="text-xs text-muted-foreground">已选 {selected.length} 个。保存后，子商品只作为规格显示，取消勾选后恢复独立展示。</p>
+              </>
+            )}
+          </Group>
+
+          <Group title="详情页图文">
             {([
-              ['tips', '商品详情'], ['risk', '使用提醒'], ['official', '风险说明'], ['support', '常见问题'],
+              ['tips', '商品详情'], ['risk', '使用说明'], ['official', '风险提示'], ['support', '售后说明'],
             ] as const).map(([prefix, def]) => (
               <div key={prefix} className="space-y-1.5">
                 <input className={fieldCls} value={d[`${prefix}_title` as 'tips_title']} onChange={(e) => set(`${prefix}_title` as 'tips_title', e.target.value)} placeholder={`${def}标题`} />
                 <textarea rows={3} className={`${fieldCls} resize-none`} value={d[`${prefix}_body` as 'tips_body']}
                   onChange={(e) => set(`${prefix}_body` as 'tips_body', e.target.value)} placeholder={`${def}正文，可多行`} />
+                <label className={labelCls}>{def}图片</label>
+                <ImageUploadField value={d.detail_images[prefix] ?? ''}
+                  onUploadingChange={(pending) => setUploading((previous) => ({ ...previous, [prefix]: pending }))}
+                  onChange={(value) => setD((previous) => previous && ({
+                    ...previous, detail_images: { ...previous.detail_images, [prefix]: value },
+                  }))} />
               </div>
             ))}
           </Group>
@@ -310,7 +353,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
             className="rounded-lg border border-border px-5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
             取消
           </button>
-          <button type="button" onClick={submit} disabled={saving || deliveryLoad !== 'ready'}
+          <button type="button" onClick={submit} disabled={saving || deliveryLoad !== 'ready' || imageUploadInProgress}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60">
             {saving && <Loader2 size={14} className="animate-spin" />}
             {saving ? '保存中…' : isNew ? '创建商品' : '保存修改'}
