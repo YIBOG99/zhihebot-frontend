@@ -1,3 +1,4 @@
+import { checkoutChannels, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { QrCode, Wallet, Coins, MessageCircle, TimerOff, Loader2, Copy, Check, ArrowLeft, PiggyBank } from 'lucide-react';
@@ -33,6 +34,8 @@ export function PayResumePage() {
   const recLabel = settings?.recommend?.label || '优先推荐';
   const orderNo = (id ?? '').trim();
 
+  const zpay = useZpayEnabled();
+  const [starting, setStarting] = useState(false);
   const [state, setState] = useState<Load>('loading');
   const [order, setOrder] = useState<OrderRow | null>(null);
   const [channel, setChannel] = useState<PayChannel | null>(null);
@@ -181,6 +184,20 @@ export function PayResumePage() {
     );
   }
 
+  const boundChannel = lockedZpayChannel(order!.payment_method);
+  const channelOptions = checkoutChannels(PAY_CHANNELS, zpay || Boolean(boundChannel))
+    .filter(({ id }) => !boundChannel || id === boundChannel);
+  async function pickChannel(id: PayChannel) {
+    if (id === 'balance' || (!zpay && !boundChannel)) { setChannel(id); return; }
+    setStarting(true);
+    try {
+      await openZpay(id, orderNo);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '支付暂不可用');
+    } finally {
+      setStarting(false);
+    }
+  }
   const amount = Number(order!.amount);
   const snap = order!.product_snapshot as Record<string, unknown>;
   const title = String(snap.title ?? order!.product_id ?? '');
@@ -252,12 +269,12 @@ export function PayResumePage() {
               {settings?.recommend?.note || '推荐使用支付宝付款，到账最快'}；支付宝类通道含 {feeRate}% 渠道手续费（已计入应付金额），余额与微信、USDT 免手续费。
             </p>
           )}
-          {PAY_CHANNELS.map((c) => {
+          {channelOptions.map((c) => {
             const Icon = ICON_MAP[c.icon];
-            const configured = isChannelConfigured(c.id, settings?.payment);
+            const configured = zpay || Boolean(boundChannel) || isChannelConfigured(c.id, settings?.payment);
             const short = c.id === 'balance' && (wallet?.available ?? 0) < amount;
             return (
-              <button key={c.id} onClick={() => setChannel(c.id)} disabled={!configured || short}
+              <button key={c.id} onClick={() => void pickChannel(c.id)} disabled={starting || !configured || short}
                 className={CHANNEL_CARD_BASE}>
                 <span className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
                   <Icon size={16} className={TONE_TEXT[c.tone]} />

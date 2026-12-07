@@ -22,6 +22,7 @@ import { Route as LayoutPoliciesRouteImport } from './routes/_layout.policies'
 import { Route as LayoutRegisterRouteImport } from './routes/_layout.register'
 import { Route as LayoutResetPasswordRouteImport } from './routes/_layout.reset-password'
 import { Route as LayoutTutorialsRouteImport } from './routes/_layout.tutorials'
+import { Route as LayoutAuthCallbackRouteImport } from './routes/_layout.auth.callback'
 import { Route as LayoutCategorySlugRouteImport } from './routes/_layout.category.$slug'
 import { Route as LayoutCheckoutIdRouteImport } from './routes/_layout.checkout.$id'
 import { Route as LayoutContentSlugRouteImport } from './routes/_layout.content.$slug'
@@ -30,6 +31,7 @@ import { Route as LayoutPayAlipayManualRouteImport } from './routes/_layout.pay.
 import { Route as LayoutPayAlipayQrRouteImport } from './routes/_layout.pay.alipay-qr'
 import { Route as LayoutPayReturnRouteImport } from './routes/_layout.pay.return'
 import { Route as LayoutPayWechatRouteImport } from './routes/_layout.pay.wechat'
+import { Route as LayoutPayZpayReturnRouteImport } from './routes/_layout.pay.zpay-return'
 import { Route as LayoutProductIdRouteImport } from './routes/_layout.product.$id'
 import { Route as LayoutPayResumeIdRouteImport } from './routes/_layout.pay.resume_.$id'
 
@@ -97,6 +99,11 @@ const LayoutTutorialsRoute = LayoutTutorialsRouteImport.update({
   path: '/tutorials',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAuthCallbackRoute = LayoutAuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutCategorySlugRoute = LayoutCategorySlugRouteImport.update({
   id: '/category/$slug',
   path: '/category/$slug',
@@ -137,6 +144,11 @@ const LayoutPayWechatRoute = LayoutPayWechatRouteImport.update({
   path: '/pay/wechat',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutPayZpayReturnRoute = LayoutPayZpayReturnRouteImport.update({
+  id: '/pay/zpay-return',
+  path: '/pay/zpay-return',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutProductIdRoute = LayoutProductIdRouteImport.update({
   id: '/product/$id',
   path: '/product/$id',
@@ -161,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/register': typeof LayoutRegisterRoute
   '/reset-password': typeof LayoutResetPasswordRoute
   '/tutorials': typeof LayoutTutorialsRoute
+  '/auth/callback': typeof LayoutAuthCallbackRoute
   '/category/$slug': typeof LayoutCategorySlugRoute
   '/checkout/$id': typeof LayoutCheckoutIdRoute
   '/content/$slug': typeof LayoutContentSlugRoute
@@ -169,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/pay/alipay-qr': typeof LayoutPayAlipayQrRoute
   '/pay/return': typeof LayoutPayReturnRoute
   '/pay/wechat': typeof LayoutPayWechatRoute
+  '/pay/zpay-return': typeof LayoutPayZpayReturnRoute
   '/product/$id': typeof LayoutProductIdRoute
   '/pay/resume/$id': typeof LayoutPayResumeIdRoute
 }
@@ -185,6 +199,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof LayoutResetPasswordRoute
   '/tutorials': typeof LayoutTutorialsRoute
   '/': typeof LayoutIndexRoute
+  '/auth/callback': typeof LayoutAuthCallbackRoute
   '/category/$slug': typeof LayoutCategorySlugRoute
   '/checkout/$id': typeof LayoutCheckoutIdRoute
   '/content/$slug': typeof LayoutContentSlugRoute
@@ -193,6 +208,7 @@ export interface FileRoutesByTo {
   '/pay/alipay-qr': typeof LayoutPayAlipayQrRoute
   '/pay/return': typeof LayoutPayReturnRoute
   '/pay/wechat': typeof LayoutPayWechatRoute
+  '/pay/zpay-return': typeof LayoutPayZpayReturnRoute
   '/product/$id': typeof LayoutProductIdRoute
   '/pay/resume/$id': typeof LayoutPayResumeIdRoute
 }
@@ -211,6 +227,7 @@ export interface FileRoutesById {
   '/_layout/reset-password': typeof LayoutResetPasswordRoute
   '/_layout/tutorials': typeof LayoutTutorialsRoute
   '/_layout/': typeof LayoutIndexRoute
+  '/_layout/auth/callback': typeof LayoutAuthCallbackRoute
   '/_layout/category/$slug': typeof LayoutCategorySlugRoute
   '/_layout/checkout/$id': typeof LayoutCheckoutIdRoute
   '/_layout/content/$slug': typeof LayoutContentSlugRoute
@@ -219,6 +236,7 @@ export interface FileRoutesById {
   '/_layout/pay/alipay-qr': typeof LayoutPayAlipayQrRoute
   '/_layout/pay/return': typeof LayoutPayReturnRoute
   '/_layout/pay/wechat': typeof LayoutPayWechatRoute
+  '/_layout/pay/zpay-return': typeof LayoutPayZpayReturnRoute
   '/_layout/product/$id': typeof LayoutProductIdRoute
   '/_layout/pay/resume_/$id': typeof LayoutPayResumeIdRoute
 }
@@ -237,6 +255,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/tutorials'
+    | '/auth/callback'
     | '/category/$slug'
     | '/checkout/$id'
     | '/content/$slug'
@@ -245,6 +264,7 @@ export interface FileRouteTypes {
     | '/pay/alipay-qr'
     | '/pay/return'
     | '/pay/wechat'
+    | '/pay/zpay-return'
     | '/product/$id'
     | '/pay/resume/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -261,6 +281,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/tutorials'
     | '/'
+    | '/auth/callback'
     | '/category/$slug'
     | '/checkout/$id'
     | '/content/$slug'
@@ -269,6 +290,7 @@ export interface FileRouteTypes {
     | '/pay/alipay-qr'
     | '/pay/return'
     | '/pay/wechat'
+    | '/pay/zpay-return'
     | '/product/$id'
     | '/pay/resume/$id'
   id:
@@ -286,6 +308,7 @@ export interface FileRouteTypes {
     | '/_layout/reset-password'
     | '/_layout/tutorials'
     | '/_layout/'
+    | '/_layout/auth/callback'
     | '/_layout/category/$slug'
     | '/_layout/checkout/$id'
     | '/_layout/content/$slug'
@@ -294,6 +317,7 @@ export interface FileRouteTypes {
     | '/_layout/pay/alipay-qr'
     | '/_layout/pay/return'
     | '/_layout/pay/wechat'
+    | '/_layout/pay/zpay-return'
     | '/_layout/product/$id'
     | '/_layout/pay/resume_/$id'
   fileRoutesById: FileRoutesById
@@ -397,6 +421,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutTutorialsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/auth/callback': {
+      id: '/_layout/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof LayoutAuthCallbackRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/category/$slug': {
       id: '/_layout/category/$slug'
       path: '/category/$slug'
@@ -453,6 +484,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPayWechatRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/pay/zpay-return': {
+      id: '/_layout/pay/zpay-return'
+      path: '/pay/zpay-return'
+      fullPath: '/pay/zpay-return'
+      preLoaderRoute: typeof LayoutPayZpayReturnRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/product/$id': {
       id: '/_layout/product/$id'
       path: '/product/$id'
@@ -481,6 +519,7 @@ interface LayoutRouteChildren {
   LayoutResetPasswordRoute: typeof LayoutResetPasswordRoute
   LayoutTutorialsRoute: typeof LayoutTutorialsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutAuthCallbackRoute: typeof LayoutAuthCallbackRoute
   LayoutCategorySlugRoute: typeof LayoutCategorySlugRoute
   LayoutCheckoutIdRoute: typeof LayoutCheckoutIdRoute
   LayoutContentSlugRoute: typeof LayoutContentSlugRoute
@@ -489,6 +528,7 @@ interface LayoutRouteChildren {
   LayoutPayAlipayQrRoute: typeof LayoutPayAlipayQrRoute
   LayoutPayReturnRoute: typeof LayoutPayReturnRoute
   LayoutPayWechatRoute: typeof LayoutPayWechatRoute
+  LayoutPayZpayReturnRoute: typeof LayoutPayZpayReturnRoute
   LayoutProductIdRoute: typeof LayoutProductIdRoute
   LayoutPayResumeIdRoute: typeof LayoutPayResumeIdRoute
 }
@@ -504,6 +544,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutResetPasswordRoute: LayoutResetPasswordRoute,
   LayoutTutorialsRoute: LayoutTutorialsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutAuthCallbackRoute: LayoutAuthCallbackRoute,
   LayoutCategorySlugRoute: LayoutCategorySlugRoute,
   LayoutCheckoutIdRoute: LayoutCheckoutIdRoute,
   LayoutContentSlugRoute: LayoutContentSlugRoute,
@@ -512,6 +553,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutPayAlipayQrRoute: LayoutPayAlipayQrRoute,
   LayoutPayReturnRoute: LayoutPayReturnRoute,
   LayoutPayWechatRoute: LayoutPayWechatRoute,
+  LayoutPayZpayReturnRoute: LayoutPayZpayReturnRoute,
   LayoutProductIdRoute: LayoutProductIdRoute,
   LayoutPayResumeIdRoute: LayoutPayResumeIdRoute,
 }

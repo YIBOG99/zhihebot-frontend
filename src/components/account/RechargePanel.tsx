@@ -1,3 +1,4 @@
+import { checkoutChannels, openZpay, useZpayEnabled } from '@/lib/zpay';
 // 个人中心内联充值收银面板：建单 → 选通道 → 出码/跳转/展示地址，全程不离开本页。
 // ⚠️ 用户明确要求：点固定金额不再跳转商品页，就地出现「订单已创建 + 选择支付方式」。
 // 紧耦合子状态（建单、改通道、倒计时）全部内联本文件；通道卡片配色与结算页共用 pay-channels 表。
@@ -126,7 +127,8 @@ export function RechargePanel({ principal, onClose }: {
   /** 频控文案解析失败时的兜底秒数，与服务端 cap_window_seconds × cap_window_unit 同口径 */
   const retrySecs = fallbackRateLimitSeconds(settings?.captcha?.cap_window_seconds, settings?.captcha?.cap_window_unit);
 
-  const pickable = PAY_CHANNELS.filter((c) => c.id !== 'balance' && isChannelConfigured(c.id, settings?.payment));
+  const zpay = useZpayEnabled();
+  const pickable = checkoutChannels(PAY_CHANNELS, zpay).filter((c) => c.id !== 'balance' && (zpay || isChannelConfigured(c.id, settings?.payment)));
 
   async function handlePick(c: PayChannel) {
     if (!orderNo) return;
@@ -135,11 +137,14 @@ export function RechargePanel({ principal, onClose }: {
     if (c === 'usdt') { setChannel('usdt'); return; }
     setSwitching(true);
     try {
+      if (zpay) { await openZpay(c, orderNo, loadBuyerInfo()?.pwHash); return; }
       const r = await switchOrderChannel(orderNo, c, loadBuyerInfo()?.pwHash ?? null);
       console.log('[RechargePanel] switch', { ok: r.ok, amount: r.amount, msg: r.message });
       if (!r.ok) { toast.error(r.message); return; }
       setAmount(r.amount || amount);
       setChannel(c);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '支付暂不可用');
     } finally {
       setSwitching(false);
     }
