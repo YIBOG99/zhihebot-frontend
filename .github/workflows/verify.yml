@@ -29,6 +29,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       # TanStack Router's Vite plugin generates routeTree.gen.ts during the build.
       # Build first so a newly added file route is present before TypeScript checks it.
+      - name: Payment protocol tests
+        run: pnpm run test:payment
       - name: Production build
         run: pnpm run build
       - name: TypeScript typecheck
