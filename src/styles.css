@@ -1234,3 +1234,82 @@ body {
   border-top: 1px solid rgba(140, 174, 203, .19);
   background: #121827;
 }
+
+/* Shared glass surfaces, with blur limited to the layers that overlap content. */
+:is(.storefront-shell, .admin-glass) {
+  --glass-edge: rgba(213, 204, 255, .24);
+  --glass-highlight: inset 0 1px 0 rgba(244, 240, 255, .16), inset 1px 0 0 rgba(164, 219, 255, .07);
+  --glass-surface: linear-gradient(145deg, rgba(114, 132, 204, .14), transparent 48%),
+    linear-gradient(115deg, color-mix(in srgb, var(--card) 91%, transparent), color-mix(in srgb, var(--card) 82%, #291c49));
+  --glass-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+.admin-module-rail {
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 139, 250, .45) transparent;
+  scroll-padding-inline: .25rem;
+}
+
+.admin-module-rail:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.admin-module-rail > button {
+  border: 1px solid transparent;
+  border-radius: .8rem;
+  transition: background-color .22s var(--glass-ease), border-color .22s var(--glass-ease), color .22s var(--glass-ease);
+}
+.admin-module-rail > button[aria-pressed='true'] {
+  border-color: rgba(210, 237, 255, .55);
+  box-shadow: var(--glass-highlight), 0 5px 16px rgba(95, 193, 233, .19);
+}
+
+.storefront-shell .store-header[data-scrolled='true'],
+.admin-glass > .header-glow {
+  background: linear-gradient(110deg, rgba(35, 32, 62, .86), rgba(18, 19, 38, .91));
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-highlight), 0 12px 32px rgba(7, 6, 18, .22);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .storefront-shell .store-header[data-scrolled='true'],
+  .admin-glass > .header-glow {
+    background: linear-gradient(110deg, rgba(34, 30, 57, .60), rgba(14, 16, 35, .75));
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    backdrop-filter: blur(18px) saturate(145%);
+  }
+}
+
+.storefront-shell .product-card,
+.storefront-shell .guide-card,
+.storefront-shell .home-secondary-btn,
+.storefront-shell .stat-glow,
+.storefront-shell :is(section, article, form).bg-card,
+.admin-glass :is(section, article, form).bg-card {
+  background: var(--glass-surface);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-highlight), 0 12px 34px rgba(5, 4, 15, .22);
+}
+
+.storefront-shell .cashier-light :is(section, article, form).bg-card {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.storefront-shell .home-primary-btn,
+.storefront-shell .home-secondary-btn,
+.storefront-shell .category-chip,
+.storefront-shell .product-card,
+.storefront-shell .guide-card {
+  transition: transform .28s var(--glass-ease), box-shadow .28s var(--glass-ease), border-color .28s var(--glass-ease);
+}
+
+.storefront-shell :is(.home-primary-btn, .home-secondary-btn, .category-chip):active {
+  transform: scale(.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-module-rail > button,
+  .storefront-shell :is(.home-primary-btn, .home-secondary-btn, .category-chip, .product-card, .guide-card) {
+    transition: none;
+  }
+  .storefront-shell :is(.home-primary-btn, .home-secondary-btn, .category-chip):active { transform: none; }
+}

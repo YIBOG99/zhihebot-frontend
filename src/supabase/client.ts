@@ -26,6 +26,18 @@ type AccessBlock = { id: string; user_id: string | null; ip: string | null; reas
 type StoreDatabase = Database & {
   public: {
     Tables: {
+      store_order_devices: {
+        Row: { order_id: string; device_hash: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      store_device_blocks: {
+        Row: { device_hash: string; reason: string; created_at: string };
+        Insert: { device_hash: string; reason: string };
+        Update: never;
+        Relationships: [];
+      };
       store_access_blocks: {
         Row: AccessBlock;
         Insert: { ip?: string; user_id?: string; reason?: string };

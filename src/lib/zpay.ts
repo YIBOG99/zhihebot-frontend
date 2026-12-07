@@ -1,3 +1,4 @@
+import { purchaseDevice } from '@/lib/device-fingerprint';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { supabase } from '@/supabase/client';
@@ -77,6 +78,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-Purchase-Device': await purchaseDevice(),
       ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
     },
     body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash, expectedAmount }),
@@ -85,6 +87,8 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
+    if (checkout.error === 'ACCESS_BLOCKED') throw new Error('当前设备或账号暂时无法购买，请联系客服。');
+    if (checkout.error === 'DEVICE_REQUIRED') throw new Error('请刷新页面后重新发起付款。');
     if (checkout.error === 'QUOTE_CHANGED') throw new Error('该通道金额已更新，请刷新支付选项后重试。');
     if (checkout.error === 'CHANNEL_HIDDEN') throw new Error('该支付方式已停用，请选择其他支付方式。');
     throw new Error(checkout.error === 'PAYMENT_CHANNEL_LOCKED'

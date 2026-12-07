@@ -155,3 +155,15 @@ test('merchant order query accepts omitted optional metadata and rejects mismatc
   assert.equal(matchQuery({ ...evidence, ...patch }, attempt), false);
  }
 });
+
+test('purchase fingerprint is validated and stored as a server-keyed identifier', async () => {
+ const { purchaseDevice } = await import('./device-fingerprint.js');
+ const fingerprint = 'ab'.repeat(32);
+ const request = new Request('https://example.com', { headers: { 'X-Purchase-Device': fingerprint } });
+ const identifier = await purchaseDevice(request, 'fixture-key');
+ assert.match(identifier, /^[a-f0-9]{64}$/);
+ assert.notEqual(identifier, fingerprint);
+ assert.equal(await purchaseDevice(request, 'fixture-key'), identifier);
+ assert.notEqual(await purchaseDevice(request, 'other-key'), identifier);
+ assert.equal(await purchaseDevice(new Request('https://example.com'), 'fixture-key'), null);
+});

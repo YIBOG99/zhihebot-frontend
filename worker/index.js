@@ -1,3 +1,4 @@
+import { purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
@@ -119,7 +120,14 @@ async function customerOperation(request,env,operation) {
   const buyer=await userId(request);
   if(!buyer && (operation!=="lookup" || request.headers.has("Authorization")))
    return json({message:"请重新登录"},401);
-  const result=await database(env)("rpc/worker_customer_operation",{
+  const db=database(env);
+  if(operation==="balance" || operation==="recharge"){
+   const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+   if(!device)return json({message:"请刷新页面后重试"},400);
+   if(await db("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:input._order_id??null}))
+    return json({message:"当前设备或账号暂时无法购买，请联系客服"},403);
+  }
+  const result=await db("rpc/worker_customer_operation",{
    _operation:operation,_ip:clientIp(request),_buyer:buyer,_input:input,
   });
   if(result?.blocked)return json({message:"当前访问暂不可用，请联系客服"},403);
@@ -145,8 +153,10 @@ async function createOrder(request,env,ctx) {
   const buyer=await userId(request);
   if(request.headers.has("Authorization")&&!buyer)return json({message:"登录已过期，请重新登录"},401);
   const db=database(env);
-  if(await blockedRequest(request,db,buyer))return json({message:"暂时无法下单，请联系客服"},403);
-  const [order]=await db("rpc/create_order_for_checkout",{
+  const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY.trim());
+  if(!device)return json({message:"请刷新页面后重新下单"},400);
+  const [order]=await db("rpc/worker_create_order_with_device",{
+   _device:device,
    ...Object.fromEntries(textFields.map((field)=>[field,body[field]??null])),
    _quantity:body._quantity,_amount:body._amount,_buyer:buyer,
    _ip:request.cf?request.headers.get("CF-Connecting-IP"):null,
@@ -190,7 +200,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"customer-security-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"device-blacklist-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -231,15 +241,21 @@ export default {
     }
     const buyer=await userId(request);
     if(!buyer && request.headers.has("Authorization"))return json({error:"AUTH_REQUIRED"},401);
-    if(await blockedRequest(request,database(env),buyer))return json({error:"ACCESS_BLOCKED"},403);
     if(status){
+     if(await blockedRequest(request,database(env),buyer))return json({error:"ACCESS_BLOCKED"},403);
      const state=await payment.status(new URL(request.url).searchParams.get("out_trade_no"),env.ZPAY_KEY);
      return state?json(state):json({error:"NOT_FOUND"},404);
     }
-    const checkout=await payment.start(request,env.ZPAY_KEY,pilot);
+    const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY.trim());
+    if(!device)return json({error:"DEVICE_REQUIRED"},400);
+    const body=await readBody(request,2048);
+    const orderId=typeof body?.orderNo==="string" && body.orderNo.length<=80 ? body.orderNo : null;
+    if(await database(env)("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:orderId}))
+     return json({error:"ACCESS_BLOCKED"},403);
+    const checkout=await payment.start(new Request(request,{body:JSON.stringify(body)}),env.ZPAY_KEY,pilot);
     return checkout?.action?json(checkout):json({error:checkout?.error??"ORDER_UNAVAILABLE"},409);
    }catch(error){
-    if(error instanceof SyntaxError)return json({error:"INVALID_REQUEST"},400);
+    if(error instanceof SyntaxError || error instanceof RangeError)return json({error:"INVALID_REQUEST"},400);
     console.warn("ZPAY request could not complete",path);
     return json({error:"PAYMENT_TEMPORARILY_UNAVAILABLE"},503);
    }

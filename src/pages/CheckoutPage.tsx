@@ -1,3 +1,4 @@
+import { purchaseDevice } from '@/lib/device-fingerprint';
 import { useQueryClient } from '@tanstack/react-query';
 import { availableCheckoutChannels, checkoutChannelFee, checkoutPaymentAttempt, checkZpayStatus, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect, useRef } from 'react';
@@ -273,6 +274,7 @@ export function CheckoutPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Purchase-Device': await purchaseDevice(),
           ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
         body: JSON.stringify({ _id: orderNo, ...fields }),
@@ -752,6 +754,8 @@ export function CheckoutPage() {
             {throttled ? <TimerOff size={16} /> : submitting ? <Loader2 size={16} className="animate-spin" /> : null}
             {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : '提交订单并选择支付方式'}
           </button>
+
+          <p className="text-xs text-muted-foreground">为防止恶意下单，提交时会记录此浏览器的设备指纹。</p>
 
           {throttled && (
             <p className="mt-2 text-center text-[11px] leading-relaxed text-warning">

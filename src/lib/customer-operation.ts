@@ -1,3 +1,4 @@
+import { purchaseDevice } from '@/lib/device-fingerprint';
 import { supabase } from '@/supabase/client';
 
 export async function customerOperation<T>(operation: 'lookup' | 'balance' | 'recharge' | 'orders', input: object, signal?: AbortSignal): Promise<T> {
@@ -7,6 +8,7 @@ export async function customerOperation<T>(operation: 'lookup' | 'balance' | 're
     signal,
     headers: {
       'Content-Type': 'application/json',
+      ...(operation === 'balance' || operation === 'recharge' ? { 'X-Purchase-Device': await purchaseDevice() } : {}),
       ...(session ? { Authorization: 'Bearer ' + session.access_token } : {}),
     },
     body: JSON.stringify(input),

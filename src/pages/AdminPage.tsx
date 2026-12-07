@@ -1,3 +1,4 @@
+import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
 import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/components/admin/CustomerSecurityPanels';
 import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
@@ -63,10 +64,10 @@ export function AdminPage() {
     <div className="admin-glass min-h-screen bg-background">
       <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <nav aria-label="后台导航" className="flex min-w-0 flex-wrap items-center gap-1.5 py-3 sm:gap-2">
+          <nav aria-label="后台导航" tabIndex={0} className="admin-module-rail flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap py-3 sm:gap-2">
             <span className="shrink-0 text-sm font-bold text-foreground">智核 · 后台</span>
             {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+              <button key={id} type="button" aria-pressed={tab === id} onClick={(event) => { setTab(id); const item = event.currentTarget; item.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-all ${
                   tab === id ? 'bg-gradient-to-r from-primary to-neon-cyan font-semibold text-primary-foreground shadow-[0_0_14px_oklch(0.75_0.17_162/0.35)]' : 'text-muted-foreground hover:text-foreground hover:bg-surface-2'
                 }`}>
@@ -82,7 +83,7 @@ export function AdminPage() {
         {tab === 'delivery-mail' && <DeliveryMailPanel />}
         {tab === 'products' && <ProductsTab />}
         {tab === 'cards' && <CardsTab />}
-        {tab === 'blocklist' && <div className="space-y-6"><IpBlockPanel /><BlocklistPanel /></div>}
+        {tab === 'blocklist' && <div className="space-y-6"><DeviceBlockPanel /><IpBlockPanel /><BlocklistPanel /></div>}
         {tab === 'customers' && <CustomerRelationsPanel />}
         {tab === 'reconciliation' && <ReconciliationPanel />}
         {tab === 'ratelimit' && <RateLimitPanel />}
