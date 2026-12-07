@@ -24,6 +24,7 @@
   },
   "previews": {},
   "keep_vars": true,
+  "vars": { "ZPAY_PILOT": "true" },
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker/index.js"
 }

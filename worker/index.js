@@ -1,8 +1,8 @@
 import { quickPayment } from "./quick-payment.js";
 import {CHANNELS,checkMerchant} from "./zpay.js";
 import { active, ready, paymentRuntime } from "./zpay-runtime.js";
-const SUPABASE_URL="https://aqoryvygjavngcgkmuom.supabase.co";
-const PUBLIC_KEY="sb_publishable_xVXQUWepB1MQi-ycpIxsEg_G8eeh8cg";
+const SUPABASE_URL="https://unnhilwpomxssywtsarw.supabase.co";
+const PUBLIC_KEY="sb_publishable_1HtH7Bb4v-xrgZRsh_E40g_9ZenGg3q";
 const json=(body,status=200,extra={})=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...extra}});
 async function readJson(url,options) {
  const controller=new AbortController();
@@ -15,13 +15,13 @@ async function readJson(url,options) {
 async function isAdmin(request) {
  const authorization=request.headers.get("Authorization");
  if(!authorization||!/^Bearer [^\s]+$/.test(authorization))return "AUTH_REQUIRED";
- const headers={apikey:PUBLIC_KEY,Authorization:authorization,"Content-Type":"application/json"};
+ const headers={apikey:PUBLIC_KEY,Authorization:authorization};
  try {
-  const result=await readJson(SUPABASE_URL+"/functions/v1/zpay-admin-auth",{method:"POST",headers,body:"{}"});
+  const result=await readJson(SUPABASE_URL+"/rest/v1/user_roles?select=role&role=eq.admin&limit=1",{headers});
   if(result.status===401)return "SESSION_REJECTED";
   if(result.status===403)return "ROLE_DENIED";
   if(!result.ok)return "EDGE_AUTH_HTTP_"+result.status;
-  return result.data?.ok===true?"OK":"EDGE_AUTH_INVALID";
+  return Array.isArray(result.data)&&result.data[0]?.role==="admin"?"OK":"ROLE_DENIED";
  }catch(e){return e?.name==="AbortError"?"EDGE_AUTH_TIMEOUT":"EDGE_AUTH_SERVICE_UNREACHABLE";}
 }
 function runtime(env) {
@@ -50,12 +50,16 @@ export default {
  },
  async fetch(request,env) {
   const path=new URL(request.url).pathname;
-  if(["/pay/quick","/pay/quick/return","/api/zpay/quick/notify"].includes(path)){
+  if(path==="/pay/quick"){
+   if(request.method==="GET")return Response.redirect(new URL("/",request.url),302);
+   return json({error:"USE_PRODUCT_CHECKOUT"},410);
+  }
+  if(["/pay/quick/return","/api/zpay/quick/notify"].includes(path)){
    return quickPayment(request,env.ZPAY_KEY);
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"quick-checkout-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),revision:"fresh-checkout-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
