@@ -120,7 +120,7 @@ async function createOrder(request,env,ctx) {
   const buyer=await userId(request);
   if(request.headers.has("Authorization")&&!buyer)return json({message:"登录已过期，请重新登录"},401);
   const db=database(env);
-  const [order]=await db("rpc/create_order_from_worker",{
+  const [order]=await db("rpc/create_order_for_checkout",{
    ...Object.fromEntries(textFields.map((field)=>[field,body[field]??null])),
    _quantity:body._quantity,_amount:body._amount,_buyer:buyer,
    _ip:request.cf?request.headers.get("CF-Connecting-IP"):null,
@@ -160,7 +160,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"admin-force-close-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"order-lifecycle-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

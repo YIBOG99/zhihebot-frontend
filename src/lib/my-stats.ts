@@ -1,6 +1,7 @@
 // 个人中心数据层：我的订单查询 + 消费统计汇总
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { isAwaitingPayment, isDelivered } from '@/lib/order-status';
 import { supabase } from '@/supabase/client';
 import type { OrderRow, ProfileRow } from '@/lib/types';
 
@@ -73,8 +74,6 @@ export interface MyStats {
   cardCount: number;
 }
 
-const PAID_STATUSES = new Set(['completed']);
-
 /** 由订单列表汇总出消费统计。金额口径：amount - discount_amount（实付）。 */
 export function computeMyStats(orders: OrderRow[]): MyStats {
   const now = new Date();
@@ -85,7 +84,7 @@ export function computeMyStats(orders: OrderRow[]): MyStats {
     lastAt: null, monthSpent: 0, prevMonthSpent: 0, cardCount: 0,
   };
   for (const o of orders) {
-    if (PAID_STATUSES.has(o.status)) {
+    if (isDelivered(o)) {
       const paid = Math.max(0, Number(o.amount) - Number(o.discount_amount ?? 0));
       s.totalSpent += paid;
       s.doneCount += 1;
@@ -96,7 +95,7 @@ export function computeMyStats(orders: OrderRow[]): MyStats {
       const py = m === 0 ? y - 1 : y;
       if (d.getFullYear() === py && d.getMonth() === pm) s.prevMonthSpent += paid;
     }
-    if (o.status === 'pending_payment') s.pendingCount += 1;
+    if (isAwaitingPayment(o)) s.pendingCount += 1;
     if (!s.lastAt || new Date(o.created_at) > new Date(s.lastAt)) s.lastAt = o.created_at;
   }
   return s;

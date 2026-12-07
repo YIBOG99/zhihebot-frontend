@@ -8,6 +8,7 @@ import { availableCheckoutChannels, checkoutChannelFee, checkZpayStatus, lockedZ
 import { PAY_CHANNELS } from '@/lib/pay-channels';
 import { callOrderRpc, useSiteSettings, useProduct } from '@/lib/queries';
 import type { CheckoutChannel, OrderRow } from '@/lib/types';
+import { isAwaitingPayment, isDelivered } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 
 export function PayResumePage() {
@@ -35,7 +36,7 @@ export function PayResumePage() {
   const { data: settings, refetch: refreshSettings } = useSiteSettings();
   const attempt = order?.zpay_transactions;
   const bound = lockedZpayChannel(order?.payment_method);
-  const pending = order?.status === 'pending_payment';
+  const pending = !!order && isAwaitingPayment(order);
   const timedOut = expired || (!!order?.expires_at && Date.parse(order.expires_at) <= Date.now());
   const canPay = pending && !timedOut && enabled;
   const rules = settings?.checkout_channels;
@@ -77,9 +78,9 @@ export function PayResumePage() {
               <p className="mt-2 font-semibold">¥{Number(order.amount).toFixed(2)}</p>
               {pending && !timedOut && <PayCountdownBar expiresAt={order.expires_at} onExpired={() => setExpired(true)} />}
               <p className="mt-4 text-sm text-muted-foreground">
-                {order.status === 'completed' ? '订单已完成，可在个人中心查看交付结果。'
+                {order.status === 'closed' ? '订单已关闭。'
+                  : isDelivered(order) ? '订单已交付，可在个人中心查看交付内容。'
                   : order.status === 'paid_pending_delivery' ? '已确认收款，正在等待交付。'
-                  : order.status === 'closed' ? '订单已关闭。'
                   : attempt ? '暂未核实到账。如果已经付款，请先查询结果。'
                   : timedOut ? '已超过支付时限。如需购买，可返回商品页重新下单。'
                   : !enabled || channels.length === 0 ? '该商品暂无可用支付方式，订单已保留。'

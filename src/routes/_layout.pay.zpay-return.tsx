@@ -22,7 +22,7 @@ function ZpayReturn() {
   const state = payment?.state;
   let order = payment?.order;
   try { order ??= sessionStorage.getItem('zpay:' + providerOrder) ?? undefined; } catch { /* optional */ }
-  const heading = !providerOrder ? '查询付款结果' : state === 'settled' ? '支付成功'
+  const heading = !providerOrder ? '查询付款结果' : state === 'settled' ? '已交付'
     : state === 'paid' ? '已确认收款，等待交付' : state === 'review' ? '订单需要人工复核' : '核账中';
   return (
     <section className="mx-auto max-w-lg px-4 py-16">
@@ -30,7 +30,8 @@ function ZpayReturn() {
         <h1 className="text-xl font-bold">{heading}</h1>
         {order && <p className="mt-2 font-mono text-sm">{order}</p>}
         <p className="mt-3 text-sm text-muted-foreground">
-          {state === 'settled' ? '请查看订单交付结果。'
+          {state === 'settled' ? '付款已确认，交付内容可在订单详情查看。'
+            : state === 'paid' ? '付款已确认，交付后可在订单详情领取。'
             : state === 'review' ? '请凭商城订单号联系客服核实。'
             : providerOrder ? '商城正在等待支付平台确认。如果已经付款，请勿重复支付。'
             : '请使用商城订单号查看付款和发货状态。'}

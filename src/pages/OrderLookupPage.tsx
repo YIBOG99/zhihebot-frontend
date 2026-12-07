@@ -5,18 +5,22 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { DeliveryPanel } from '@/components/DeliveryPanel';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
-import { callAlipayPay } from '@/lib/queries';
+import { isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { loadBuyerInfo, hashPassword } from '@/lib/buyer-vault';
 
-const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
-  pending_payment:       { label: '待付款',   cls: 'bg-warning/15 text-warning' },
-  pay_processing:        { label: '支付中',   cls: 'bg-info/15 text-info' },
-  paid_pending_delivery: { label: '核账中',   cls: 'bg-info/15 text-info' },
-  completed:             { label: '已完成',   cls: 'bg-success/15 text-success' },
-  closed:                { label: '已关闭',   cls: 'bg-muted/20 text-muted-foreground' },
+const STATUS_LABEL: Record<string, { cls: string }> = {
+  pending_payment:       { cls: 'bg-warning/15 text-warning' },
+  pay_processing:        { cls: 'bg-info/15 text-info' },
+  paid_pending_delivery: { cls: 'bg-info/15 text-info' },
+  completed:             { cls: 'bg-success/15 text-success' },
+  closed:                { cls: 'bg-muted/20 text-muted-foreground' },
 };
 
 interface OrderView {
+  payment_status?: string | null;
+  payment_method?: string | null;
+  paid_at?: string | null;
+  confirmed_at?: string | null;
   closed_from_status?: string | null;
   customer_messages?: { at: string; body: string }[];
   id: string; product_snapshot: Record<string, unknown>; quantity: number;
@@ -41,6 +45,7 @@ export function OrderLookupPage() {
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [verifiedLookup, setVerifiedLookup] = useState<{ _order_id: string; _contact: string; _password_hash: string } | null>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 本机记住的查询密码摘要（掩码态时直接用它比对，免手输） */
@@ -66,13 +71,14 @@ export function OrderLookupPage() {
     setLoading(true);
     setError(null);
     setOrder(null);
+    setVerifiedLookup(null);
     try {
       const hash = masked ? savedHash! : await hashPassword(password);
-      const { data, error } = await supabase.rpc('fresh_order_lookup', {
-        _order_id: orderNo.trim(), _contact: contact.trim(), _password_hash: hash,
-      });
+      const credentials = { _order_id: orderNo.trim(), _contact: contact.trim(), _password_hash: hash };
+      const { data, error } = await supabase.rpc('fresh_order_lookup', credentials);
       if (error || !data) { setError('订单号、联系方式或查询密码不正确，或尝试次数过多'); return; }
       setOrder(data as unknown as OrderView);
+      setVerifiedLookup(credentials);
     } catch {
       setError('查询失败，请稍后重试');
     } finally {
@@ -80,30 +86,27 @@ export function OrderLookupPage() {
     }
   }
 
-  // pay_processing：扫码支付中途关页面后重新查单，轮询到账并自动刷新为已完成
+  const awaitingPayment = order ? isAwaitingPayment(order) : false;
+  const awaitingDelivery = order?.status === 'paid_pending_delivery' ||
+    (order?.status !== 'closed' && !!order && isPaymentConfirmed(order) && !isDelivered(order));
+
   useEffect(() => {
-    if (order?.status !== 'pay_processing') return;
-    const t = setInterval(async () => {
-      try {
-        const r = await callAlipayPay('query', order.id);
-        if (r.paid && r.status === 'completed') {
-          clearInterval(t);
-          const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,customer_messages,closed_from_status,timeline,created_at,expires_at,close_reason')
-            .eq('id', order.id).single();
-          if (data) setOrder(data as unknown as OrderView);
-        } else if (r.status === 'closed') {
-          // 已被超时任务关闭：停止轮询并回读最新状态与关闭原因
-          clearInterval(t);
-          const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,customer_messages,closed_from_status,timeline,created_at,expires_at,close_reason')
-            .eq('id', order.id).single();
-          if (data) setOrder(data as unknown as OrderView);
-        }
-      } catch { /* 忽略单次失败 */ }
-    }, 3000);
-    return () => clearInterval(t);
-  }, [order?.status, order?.id]);
+    if (!verifiedLookup || (!awaitingPayment && !awaitingDelivery)) return;
+    let active = true;
+    let timer: number | undefined;
+    const stopAt = Date.now() + 5 * 60_000;
+    async function refresh() {
+      if (!active || document.visibilityState !== 'visible') return;
+      const { data } = await supabase.rpc('fresh_order_lookup', verifiedLookup!);
+      if (active && data) setOrder(data as unknown as OrderView);
+    }
+    async function schedule() {
+      try { await refresh(); } catch { /* Allow another poll after an intermittent failure. */ }
+      if (active && Date.now() < stopAt) timer = window.setTimeout(schedule, 12_000);
+    }
+    timer = window.setTimeout(schedule, 12_000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [verifiedLookup, awaitingPayment, awaitingDelivery]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -159,7 +162,7 @@ export function OrderLookupPage() {
               <div className="mt-3 flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">状态</span>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_LABEL[order.status]?.cls ?? ''}`}>
-                  {STATUS_LABEL[order.status]?.label ?? order.status}
+                  {orderStatusLabel(order)}
                 </span>
               </div>
               <div className="mt-3 flex items-center justify-between">
@@ -186,7 +189,7 @@ export function OrderLookupPage() {
               </section>
             )}
 
-            {(order.status === 'completed' || (order.status === 'closed' && order.closed_from_status === 'completed')) && order.delivery_text && (
+            {isDelivered(order) && order.delivery_text && (
               <section className="rounded-xl border border-border bg-card p-4">
                 <h2 className="font-semibold">交付内容</h2>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm">{order.delivery_text}</p>
@@ -194,7 +197,7 @@ export function OrderLookupPage() {
             )}
 
             {/* Card secret */}
-            {(order.status === 'completed' || (order.status === 'closed' && order.closed_from_status === 'completed')) && order.card_secret && (
+            {isDelivered(order) && order.card_secret && (
               <DeliveryPanel
                 orderId={order.id}
                 cardSecret={order.card_secret}
@@ -202,25 +205,22 @@ export function OrderLookupPage() {
               />
             )}
 
-            {order.status === 'pending_payment' && (
+            {awaitingPayment && (
               <div className="rounded-xl border border-warning/30 bg-warning/5 p-4">
-                <p className="text-sm text-warning">暂未核实到账。若已付款，请勿重复支付，稍后刷新订单状态。</p>
-                {!!order.expires_at && new Date(order.expires_at) > new Date() && (
-                  <PayCountdownBar expiresAt={order.expires_at} />
-                )}
+                <p className="text-sm text-warning">{order.payment_method
+                  ? '暂未核实到账。如果已经付款，请勿重复支付。'
+                  : '订单正在等待付款。'}</p>
+                {order.expires_at && <PayCountdownBar expiresAt={order.expires_at} />}
               </div>
+            )}
+
+            {awaitingDelivery && (
+              <p className="rounded-xl border border-info/30 bg-info/5 p-4 text-sm text-info">付款已确认。完成交付后，内容会显示在这里。</p>
             )}
 
             {order.status === 'closed' && (
               <div className="rounded-xl border border-border bg-surface-2/60 p-4">
                 <p className="text-sm text-muted-foreground">{closeReasonText(order.close_reason)}</p>
-              </div>
-            )}
-
-            {order.status === 'pay_processing' && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-info/30 bg-info/5 p-4">
-                <Loader2 size={15} className="shrink-0 animate-spin text-info" />
-                <p className="text-sm text-info">支付宝扫码支付处理中，到账后将自动发放卡密…</p>
               </div>
             )}
 

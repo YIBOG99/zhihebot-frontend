@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
+import { isAwaitingPayment, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
+import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
 import { OrderCustomerActions } from '@/components/admin/OrderCustomerActions';
 import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
@@ -114,21 +116,21 @@ const TIME_RANGES = [
   { id: '30d', label: '近30天' },
 ] as const;
 
-const ORDER_STATUS_LABEL: Record<string, string> = { pending_payment: '待付款', pay_processing: '扫码支付中', paid_pending_delivery: '核账中', completed: '已完成', closed: '已关闭' };
+const ORDER_STATUS_LABEL: Record<string, string> = { pending_payment: '待付款', pay_processing: '支付核实中', paid_pending_delivery: '待交付', completed: '已交付', closed: '已关闭' };
 const orderDate = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium',
 });
 const regionNames = new Intl.DisplayNames('zh-CN', { type: 'region' });
 
 function OrderAudit({ order, client }: {
-  order: Pick<OrderRow, 'created_at' | 'timeline' | 'status' | 'expires_at'>;
+  order: Pick<OrderRow, 'created_at' | 'timeline' | 'status' | 'expires_at' | 'payment_status' | 'paid_at' | 'confirmed_at' | 'closed_from_status'>;
   client?: OrderClientMeta | null;
 }) {
   const events = [...(order.timeline ?? [])];
   if (!events.some((event) => event.label === '客户提交订单')) {
     events.push({ at: order.created_at, label: '订单创建' });
   }
-  if (['pending_payment', 'pay_processing'].includes(order.status) &&
+  if (isAwaitingPayment(order) &&
       order.expires_at && new Date(order.expires_at).getTime() <= Date.now()) {
     events.push({ at: order.expires_at, label: '支付时限已过，尚未确认到账' });
   }
@@ -156,6 +158,7 @@ function OrderAudit({ order, client }: {
 }
 
 function OrdersTab() {
+  const loadVersion = useRef(0);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [range, setRange] = useState<(typeof TIME_RANGES)[number]['id']>('all');
@@ -329,9 +332,12 @@ function OrdersTab() {
     }
   }
 
-  async function load() {
-    setLoading(true);
-    setErr(null);
+  async function load(background = false) {
+    const version = ++loadVersion.current;
+    if (!background) {
+      setLoading(true);
+      setErr(null);
+    }
     let q = supabase.from('orders').select('*,order_client_meta(ip,country,region,city),zpay_transactions(provider_order_no,provider_trade_no)').order('created_at', { ascending: false }).limit(100);
     if (filter !== 'all') q = q.eq('status', filter);
     if (range !== 'all') {
@@ -348,6 +354,7 @@ function OrdersTab() {
       if (/^[0-9]{32}$/.test(kw)) {
         const { data: payment, error } = await supabase.from('zpay_transactions')
           .select('order_id').eq('provider_order_no', kw).maybeSingle();
+        if (version !== loadVersion.current) return;
         if (error) { setErr(error.message); setOrders([]); setLoading(false); return; }
         q = q.eq('id', payment?.order_id ?? kw);
       } else {
@@ -355,12 +362,21 @@ function OrdersTab() {
       }
     }
     const { data, error } = await q;
+    if (version !== loadVersion.current) return;
+    if (error && background) return;
     if (error) { console.error('[Admin orders] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
     else console.log('[Admin orders] loaded rows =', data?.length ?? 0);
     setOrders((data ?? []) as unknown as OrderRow[]);
     setLoading(false);
   }
-  useEffect(() => { load(); }, [filter, range]);
+  useEffect(() => { void load(); }, [filter, range]);
+  useEffect(() => {
+    if (search.trim() || acting || loading) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [filter, range, search, acting, loading]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   async function confirmPayment(id: string) {
@@ -480,11 +496,6 @@ function OrdersTab() {
   }
 
 
-  /** 剩余支付时间 MM:SS（基于服务端 expires_at，本机时钟只算差值） */
-  function remainText(expiresAt: string): string {
-    const total = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-  }
   return (
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -512,9 +523,11 @@ function OrdersTab() {
               placeholder="商城或支付平台订单号 / 邮箱 / 手机"
               className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
           </div>
+          <button type="button" disabled={loading || !!acting} onClick={() => void load()}
+            className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground disabled:opacity-50">刷新</button>
         </div>
       </div>
-      {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={load} /> : (
+      {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={() => void load()} /> : (
         <ul className="space-y-3">
           {orders.length === 0 && <li className="rounded-xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">没有符合条件的订单</li>}
           {(suspectsQ.data?.length ?? 0) > 0 && !loading && (
@@ -562,8 +575,11 @@ function OrdersTab() {
                         关闭原因：{o.close_reason === 'timeout_auto' ? '超时自动关闭' : '管理员手动关闭'}
                       </p>
                     )}
-                    {o.status !== 'closed' && o.expires_at && new Date(o.expires_at) > new Date() && (
-                      <p className="mt-1.5 text-[11px] text-warning">剩余支付时间 {remainText(o.expires_at)}</p>
+                    {isAwaitingPayment(o) && o.expires_at && (
+                      <p className="mt-1.5 text-[11px]"><PayCountdownBar compact expiresAt={o.expires_at} /></p>
+                    )}
+                    {isPaymentConfirmed(o) && (o.confirmed_at || o.paid_at) && (
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">到账时间 {orderDate.format(new Date(o.confirmed_at || o.paid_at!))}</p>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -591,7 +607,7 @@ function OrdersTab() {
                         {pendingUnblockKey === `unblock:${o.id}` ? '再点一次确认解除' : '解除拉黑'}
                       </button>
                     )}
-                    <span className="rounded-full bg-surface-3 px-2.5 py-1 text-xs text-muted-foreground">{ORDER_STATUS_LABEL[o.status]}</span>
+                    <span className="rounded-full bg-surface-3 px-2.5 py-1 text-xs text-muted-foreground">{orderStatusLabel(o)}</span>
                     <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
                       支付：{o.payment_method ? (PAYMENT_LABEL[o.payment_method] || o.payment_method) : '未选择'}
                     </span>
@@ -636,7 +652,7 @@ function OrdersTab() {
                         <ul className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
                           {historyRows.map((h) => {
                             const hs = h.product_snapshot as Record<string, unknown>;
-                            const unpaid = (h.status === 'pending_payment' || h.status === 'pay_processing' || h.status === 'closed') && !h.card_secret;
+                            const unpaid = !isPaymentConfirmed(h) && (isAwaitingPayment(h) || h.status === 'closed');
                             return (
                               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface px-2.5 py-1.5 text-[11px]">
                                 <span className="min-w-0 truncate text-muted-foreground">
@@ -646,14 +662,14 @@ function OrdersTab() {
                                   {' · '}{new Date(new Date(h.created_at).getTime() + 8 * 3600_000).toISOString().slice(5, 16).replace('T', ' ')}
                                 </span>
                                 <span className={`shrink-0 rounded-full px-2 py-0.5 ${unpaid ? 'bg-danger/15 font-medium text-danger' : 'bg-surface-3 text-muted-foreground'}`}>
-                                  {ORDER_STATUS_LABEL[h.status]}
+                                  {orderStatusLabel(h)}
                                 </span>
                               </li>
                             );
                           })}
                         </ul>
                         <p className="mt-2 text-[11px] text-muted-foreground">
-                          共 {historyRows.length} 单，其中未支付 {historyRows.filter((h) => ((h.status === 'pending_payment' || h.status === 'pay_processing' || h.status === 'closed') && !h.card_secret)).length} 单。确认属实再点上方「拉黑」。
+                          共 {historyRows.length} 单，其中未支付 {historyRows.filter((h) => (!isPaymentConfirmed(h) && (isAwaitingPayment(h) || h.status === 'closed'))).length} 单。确认属实再点上方「拉黑」。
                         </p>
                       </>
                     )}

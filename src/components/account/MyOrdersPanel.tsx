@@ -4,6 +4,8 @@ import { Link } from '@tanstack/react-router';
 import { CreditCard, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OrderRow } from '@/lib/types';
+import { isAwaitingPayment, isDelivered, orderStatusLabel } from '@/lib/order-status';
+import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { DeliveryPanel } from '@/components/DeliveryPanel';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
 import { lockedZpayChannel } from '@/lib/zpay';
@@ -25,12 +27,6 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 interface Props { orders: OrderRow[]; loading: boolean; err: string | null; onChanged: () => void; }
-
-/** 剩余支付时间文案（MM:SS），基于服务端 expires_at 计算 */
-function remainText(expiresAt: string): string {
-  const total = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-}
 
 const CLOSE_LABEL: Record<string, string> = {
   timeout_auto: '超时自动关闭',
@@ -90,8 +86,8 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
   const displayOrders = orders.map((o) => locallyClosed[o.id] ? { ...o, status: 'closed', close_reason: 'customer_cancel' } as OrderRow : o);
   const list = displayOrders.filter((o) =>
     filter === 'all' ? true
-      : filter === 'pending' ? (o.status === 'pending_payment' || o.status === 'pay_processing')
-      : o.status === 'completed',
+      : filter === 'pending' ? isAwaitingPayment(o)
+      : isDelivered(o),
   );
 
   return (
@@ -122,10 +118,10 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
       ) : (
         <ul className="space-y-3">
           {list.map((o) => {
-            const awaiting = o.status === 'pending_payment' && !!lockedZpayChannel(o.payment_method);
-            const expired = o.status === 'pending_payment' && !!o.expires_at && Date.parse(o.expires_at) <= Date.now();
+            const awaiting = isAwaitingPayment(o) && !!lockedZpayChannel(o.payment_method);
+            const expired = isAwaitingPayment(o) && !!o.expires_at && Date.parse(o.expires_at) <= Date.now();
             const original = STATUS_LABEL[o.status] ?? { label: o.status, cls: '' };
-            const st = { ...original, label: awaiting ? '待核实付款' : expired ? '支付已超时' : original.label };
+            const st = { ...original, label: awaiting ? '待核实付款' : expired ? '支付已超时' : orderStatusLabel(o) };
             const snap = o.product_snapshot as Record<string, unknown>;
             return (
               <li key={o.id} className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/25">
@@ -139,8 +135,8 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                 <div className="mt-3 flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
                     {new Date(o.created_at).toLocaleDateString('zh-CN')} · ×{o.quantity}
-                    {o.status === 'pending_payment' && o.expires_at && new Date(o.expires_at) > new Date() && (
-                      <span className="ml-2 text-warning">剩余支付时间 {remainText(o.expires_at)}</span>
+                    {isAwaitingPayment(o) && o.expires_at && (
+                      <span className="ml-2"><PayCountdownBar compact expiresAt={o.expires_at} /></span>
                     )}
                   </span>
                   <span className="price-tag text-base"><span className="currency">¥</span>{Number(o.amount).toFixed(2)}</span>
@@ -151,7 +147,7 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                   </p>
                 )}
                 {/* 待付款 / 支付中且仍在时限内：给出续付与主动取消入口 */}
-                {(o.status === 'pending_payment' || o.status === 'pay_processing')
+                {isAwaitingPayment(o)
                   && (awaiting || !expired) && (
                   <PendingActions order={o} onCancelled={(orderId) => { setLocallyClosed((prev) => ({ ...prev, [orderId]: true })); onChanged(); }} />
                 )}
@@ -165,13 +161,13 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                     <div><dt className="inline text-muted-foreground">订单金额 </dt><dd className="inline">¥{Number(o.amount).toFixed(2)}</dd></div>
                     <div><dt className="inline text-muted-foreground">订单状态 </dt><dd className="inline">{o.status === 'paid_pending_delivery' ? '已收款，待交付' : st.label}</dd></div>
                   </dl>
-                  {(o.status === 'completed' || (o.status === 'closed' && o.closed_from_status === 'completed')) && o.delivery_text && (
+                  {isDelivered(o) && o.delivery_text && (
                     <section className="mt-3 rounded-lg bg-surface p-3">
                       <h3 className="font-semibold">交付内容</h3>
                       <p className="mt-2 whitespace-pre-wrap break-words">{o.delivery_text}</p>
                     </section>
                   )}
-                  {(o.status === 'completed' || (o.status === 'closed' && o.closed_from_status === 'completed')) && o.card_secret && (
+                  {isDelivered(o) && o.card_secret && (
                     <div className="mt-3">
                       <DeliveryPanel orderId={o.id} cardSecret={o.card_secret} redeemUrl={typeof snap.redeem_url === 'string' && /^https?:\/\//i.test(snap.redeem_url) ? snap.redeem_url : null} />
                     </div>

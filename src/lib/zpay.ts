@@ -63,6 +63,11 @@ export async function checkZpayStatus(providerOrder: string) {
   return await response.json() as { state: string; order?: string };
 }
 
+export function checkoutPaymentAttempt(orderNo: string) {
+  try { return sessionStorage.getItem('zpay:attempt:' + orderNo); }
+  catch { return null; }
+}
+
 export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null, expectedAmount?: number) {
   if (!Object.hasOwn(CHANNELS, channel)) throw new Error('该支付方式暂不可用');
   const { data } = await supabase.auth.getSession();
@@ -92,6 +97,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   }
   try {
     sessionStorage.setItem('zpay:' + checkout.fields.out_trade_no, orderNo);
+    sessionStorage.setItem('zpay:attempt:' + orderNo, checkout.fields.out_trade_no);
   } catch { /* The return page still works without browser storage. */ }
   const form = document.createElement('form');
   form.method = 'POST';

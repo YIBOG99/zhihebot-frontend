@@ -1,4 +1,4 @@
-import { availableCheckoutChannels, checkoutChannelFee, openZpay, useZpayEnabled } from '@/lib/zpay';
+import { availableCheckoutChannels, checkoutChannelFee, checkoutPaymentAttempt, checkZpayStatus, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Copy, Check, Loader2, QrCode, Wallet, Coins, MessageCircle, TimerOff, ShieldCheck, RefreshCw, PiggyBank } from 'lucide-react';
@@ -62,7 +62,7 @@ export function CheckoutPage() {
   /** 频控倒计时进行中：按钮保持禁用并显示剩余秒数，归零后自动恢复可点 */
   const throttled = throttleLeft > 0;
   const [result, setResult] = useState<{ orderNo: string; amount: number } | null>(null);
-  /** 建单成功后服务端下发的支付截止时刻（本地按创建时间 + 30 分钟推算，与服务端同一口径） */
+  /** 建单成功后服务端返回的支付截止时刻 */
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   /**
    * 本次订单实际使用的查询密码摘要。
@@ -165,6 +165,34 @@ export function CheckoutPage() {
     };
   }
 
+  const [gatewayProgress, setGatewayProgress] = useState<string>();
+  useEffect(() => {
+    if (!result?.orderNo || gatewayProgress === 'settled' || gatewayProgress === 'review') return;
+    let active = true;
+    let checking = false;
+    const orderNo = result.orderNo;
+    async function recheck() {
+      const attempt = checkoutPaymentAttempt(orderNo);
+      if (!active || checking || !attempt || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const payment = await checkZpayStatus(attempt);
+        if (active && payment.order === orderNo) setGatewayProgress(payment.state);
+      } catch { /* Refresh again on the next tick or after returning to checkout. */ }
+      finally { checking = false; }
+    }
+    void recheck();
+    window.addEventListener('pageshow', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    const timer = window.setInterval(recheck, 12_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('pageshow', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [result?.orderNo, gatewayProgress]);
+
   if (isLoading) return <div className="mx-auto max-w-2xl px-4 py-20"><div className="h-40 animate-pulse rounded-xl bg-surface-2" /></div>;
   if (!product) return <div className="mx-auto max-w-2xl px-4 py-24 text-center text-muted-foreground">商品不存在。<Link to="/" className="text-primary underline ml-1">返回首页</Link></div>;
 
@@ -254,9 +282,9 @@ export function CheckoutPage() {
       saveBuyerInfo({ pwHash: hash, password: savedHash && lookupPw === MASK ? '•'.repeat(8) : lookupPw, email, phone });
       // 游客单建单后「更换支付方式」要靠这把钥匙做归属校验，必须留在内存里
       setOrderPwHash(hash);
+      setGatewayProgress(undefined);
       setResult({ orderNo, amount: total });
-      // 支付时限：与服务端 order_create 的 NOW() + 30 minutes 同一口径，以本地建单成功时刻起算
-      setExpiresAt(new Date(Date.now() + 30 * 60_000).toISOString());
+      setExpiresAt(typeof data.expires_at === 'string' ? data.expires_at : null);
       setPayExpired(false);
       setPayChannel('choose');
       // 「订单已创建」屏是同一路由内换视图（href 未变），路由 onRendered 不会触发，
@@ -336,14 +364,15 @@ export function CheckoutPage() {
   const feeOf = (c: PayChannel) => checkoutChannelFee(result?.amount ?? total, rateOf(c));
 
   if (result) {
+    const paymentFinalized = gatewayProgress === 'paid' || gatewayProgress === 'settled' || gatewayProgress === 'review';
     const usdt = settings?.payment?.usdt;
     const usdtNetwork = usdt?.network?.trim() || 'TRC20';
     return (
       <div className="mx-auto max-w-2xl px-4 sm:px-6 py-12">
         <div className="glow-frame rounded-2xl border border-success/30 bg-success/5 p-6 text-center">
           <Check size={32} className="mx-auto mb-3 text-success" />
-          <h1 className="text-xl font-bold text-foreground">订单已创建</h1>
-          <p className="mt-2 text-sm text-muted-foreground">请选择支付方式，付款后自动核账。</p>
+          <h1 className="text-xl font-bold text-foreground">{gatewayProgress === 'settled' ? '已交付' : gatewayProgress === 'paid' ? '已收款，待交付' : gatewayProgress === 'review' ? '订单需要人工复核' : '订单已创建'}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{paymentFinalized ? '请到查单页查看订单和交付状态。' : '请选择支付方式，付款后自动核账。'}</p>
         </div>
 
         {/* Order info */}
@@ -366,11 +395,11 @@ export function CheckoutPage() {
           ))}
 
           {/* 支付时限倒计时：归零后停止一切轮询并切超时终态 */}
-          {!payExpired && <PayCountdownBar expiresAt={expiresAt} onExpired={() => setPayExpired(true)} />}
+          {!paymentFinalized && !payExpired && <PayCountdownBar expiresAt={expiresAt} onExpired={() => setPayExpired(true)} />}
         </div>
 
         {/* 超时终态：取代全部支付通道视图 */}
-        {payExpired && (
+        {!paymentFinalized && payExpired && (
           <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-6 text-center">
             <TimerOff size={30} className="mx-auto mb-3 text-danger" />
             <h3 className="text-base font-bold text-foreground">支付时限已过</h3>
@@ -391,7 +420,7 @@ export function CheckoutPage() {
         )}
 
         {/* Channel chooser —— 支付方式统一在此挑选，每个通道一个独立视图 */}
-        {!payExpired && payChannel === 'choose' && (
+        {!paymentFinalized && !payExpired && payChannel === 'choose' && (
           <div className="mt-6">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">选择支付方式</p>
             {pickableChannels.length === 0 ? (
@@ -432,7 +461,7 @@ export function CheckoutPage() {
         )}
 
         {/* 账户余额支付 —— 站内扣减，无需跳转外部 */}
-        {!payExpired && payChannel === 'balance' && (
+        {!paymentFinalized && !payExpired && payChannel === 'balance' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-success/40 bg-success/5 p-5">
               <p className="text-sm font-semibold text-foreground inline-flex items-center gap-2">
@@ -461,7 +490,7 @@ export function CheckoutPage() {
         )}
 
         {/* Wechat pay — 跳转独立收款页 */}
-        {!payExpired && payChannel === 'wechat' && (
+        {!paymentFinalized && !payExpired && payChannel === 'wechat' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-card p-5">
               <p className="text-sm text-muted-foreground">点击下方按钮进入微信收款页，页面会展示收款码、应付金额与备注要求。</p>
@@ -475,7 +504,7 @@ export function CheckoutPage() {
         )}
 
         {/* 支付宝1：独立收款码/收款链接；若链接可唤起 App，则收银页显示深链按钮 */}
-        {!payExpired && payChannel === 'alipay' && (
+        {!paymentFinalized && !payExpired && payChannel === 'alipay' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-card p-5">
               <p className="text-sm text-muted-foreground">点击下方进入支付宝1收银页。若后台配置的是可用的支付宝收款链接，手机浏览器会显示「打开支付宝立即付款」；仅有图片时仍可扫码付款。</p>
@@ -489,7 +518,7 @@ export function CheckoutPage() {
         )}
 
         {/* 支付宝扫码转账（个人经营码）—— 跳转独立收银页，展示收款码 + 倒计时 + 过期变暗 */}
-        {!payExpired && payChannel === 'alipay_qr' && (
+        {!paymentFinalized && !payExpired && payChannel === 'alipay_qr' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-card p-5">
               <p className="text-sm text-muted-foreground">点击下方按钮进入支付宝2收银页，页面展示收款码、应付金额与倒计时。注意：静态个人收款码本身不会自动失效，订单是否过期以订单状态和服务端截止时间为准。</p>
@@ -506,7 +535,7 @@ export function CheckoutPage() {
         )}
 
         {/* USDT —— 独立通道，仅展示链上收款地址 */}
-        {!payExpired && payChannel === 'usdt' && (
+        {!paymentFinalized && !payExpired && payChannel === 'usdt' && (
           <div className="mt-6 space-y-3">
             {usdt?.address ? (
               <div className="rounded-xl border border-border bg-card p-5">
@@ -531,7 +560,7 @@ export function CheckoutPage() {
         )}
 
         {/* 支付宝人工转账 —— 跳转独立收款页（与微信同款交互：展示收款码 + 保留复制账号转账） */}
-        {!payExpired && payChannel === 'alipay_manual' && (
+        {!paymentFinalized && !payExpired && payChannel === 'alipay_manual' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-card p-5">
               <p className="text-sm text-muted-foreground">点击下方按钮进入支付宝收款页，页面会展示你的收款二维码、收款账号、应付金额与备注要求。</p>
