@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { supabase } from '@/supabase/client';
+import type { CheckoutChannel, CheckoutChannelRules } from '@/lib/types';
 import type { ChannelMeta, PayChannel } from '@/lib/pay-channels';
 
 const CHANNELS = { alipay: 'alipay1', alipay_qr: 'alipay2', wechat: 'wechat' } as const;
@@ -43,6 +44,17 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
   });
 }
 
+export function availableCheckoutChannels(channels: ChannelMeta[], rules: CheckoutChannelRules | undefined, allowed: string[]) {
+  return checkoutChannels(channels, true).filter((channel) =>
+    Object.hasOwn(CHANNELS, channel.id) && rules?.[channel.id as CheckoutChannel]?.enabled === true && allowed.includes(channel.id));
+}
+
+export function checkoutChannelFee(amount: number, rate: number) {
+  const cents = Math.round(amount * 100);
+  const basisPoints = Math.round(rate * 100);
+  return Math.floor((cents * basisPoints + 5000) / 10000) / 100;
+}
+
 export async function checkZpayStatus(providerOrder: string) {
   const response = await fetch('/api/zpay/status?out_trade_no=' + encodeURIComponent(providerOrder), {
     cache: 'no-store', signal: AbortSignal.timeout(22_000),
@@ -51,7 +63,7 @@ export async function checkZpayStatus(providerOrder: string) {
   return await response.json() as { state: string; order?: string };
 }
 
-export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null) {
+export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null, expectedAmount?: number) {
   if (!Object.hasOwn(CHANNELS, channel)) throw new Error('该支付方式暂不可用');
   const { data } = await supabase.auth.getSession();
   const response = await fetch('/api/zpay/start', {
@@ -60,12 +72,14 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
       'Content-Type': 'application/json',
       ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
     },
-    body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash }),
+    body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash, expectedAmount }),
     cache: 'no-store',
     signal: AbortSignal.timeout(18_000),
   }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
+    if (checkout.error === 'QUOTE_CHANGED') throw new Error('该通道金额已更新，请刷新支付选项后重试。');
+    if (checkout.error === 'CHANNEL_HIDDEN') throw new Error('该支付方式已停用，请选择其他支付方式。');
     throw new Error(checkout.error === 'PAYMENT_CHANNEL_LOCKED'
       ? '此订单已绑定支付通道，请使用原通道继续支付。'
       : checkout.error === 'ORDER_UNAVAILABLE'

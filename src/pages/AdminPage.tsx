@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
+import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
+import { OrderCustomerActions } from '@/components/admin/OrderCustomerActions';
 import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
 import { ProductEditSheet } from '@/components/ProductEditSheet';
@@ -522,6 +524,7 @@ function OrdersTab() {
             </li>
           )}
           {orders.map((o) => {
+            const canClose = o.status === 'pending_payment' && !o.zpay_transactions && !o.payment_method && !o.payment_ref && o.payment_status !== 'confirmed';
             const snap = o.product_snapshot as Record<string, unknown>;
             const blocked = isBlocked(o);
             const suspect = suspectOf(o);
@@ -606,16 +609,14 @@ function OrdersTab() {
                         </button>
                       </>
                     )}
-                    {o.status === 'pending_payment' && !o.payment_method && (
-                      <>
-                        <button onClick={() => requestClose(o)} disabled={acting === o.id}
-                          className={`rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-50 ${pendingCloseId === o.id ? 'border-danger/60 bg-danger/10 font-semibold text-danger' : 'border-border text-muted-foreground hover:text-danger'}`}>
-                          {acting === o.id ? '…' : pendingCloseId === o.id ? '再点一次确认关闭' : '关闭'}
-                        </button>
-                      </>
-                    )}
+                    <button type="button" onClick={() => requestClose(o)} disabled={!canClose || !!acting}
+                      title={!canClose ? '仅未进入支付流程的待付款订单可关闭' : undefined}
+                      className={`rounded-lg border border-border px-3 py-1.5 text-xs disabled:opacity-40 ${pendingCloseId === o.id ? 'text-danger' : 'text-muted-foreground'}`}>
+                      {pendingCloseId === o.id ? '再点一次确认关闭' : '关闭订单'}
+                    </button>
                   </div>
                 </div>
+                <OrderCustomerActions order={o} reload={load} />
                 {o.card_secret && <p className="mt-2 font-mono text-xs text-success break-all">凭证：{o.card_secret}</p>}
                 {/* 行内历史订单面板：确认无误再拉黑（不使用浮层——微信浏览器里 Dialog 点击不可靠） */}
                 {historyKey === histKeyOf(o) && (
@@ -1058,7 +1059,7 @@ function CardsTab() {
 
 /* ── Payments ── */
 function PaymentsTab() {
-  return <ZpayDiagnosticCard />;
+  return <div className="space-y-4"><CheckoutChannelSettings /><ZpayDiagnosticCard /></div>;
 }
 
 /* ── Settings ── */

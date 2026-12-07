@@ -17,6 +17,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 };
 
 interface OrderView {
+  customer_messages?: { at: string; body: string }[];
   id: string; product_snapshot: Record<string, unknown>; quantity: number;
   amount: number; status: string; card_secret: string | null; delivery_text?: string | null;
   timeline: { at: string; label: string }[]; created_at: string;
@@ -87,14 +88,14 @@ export function OrderLookupPage() {
         if (r.paid && r.status === 'completed') {
           clearInterval(t);
           const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,timeline,created_at,expires_at,close_reason')
+            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,customer_messages,timeline,created_at,expires_at,close_reason')
             .eq('id', order.id).single();
           if (data) setOrder(data as unknown as OrderView);
         } else if (r.status === 'closed') {
           // 已被超时任务关闭：停止轮询并回读最新状态与关闭原因
           clearInterval(t);
           const { data } = await supabase.from('orders')
-            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,timeline,created_at,expires_at,close_reason')
+            .select('id,product_snapshot,quantity,amount,status,card_secret,delivery_text,customer_messages,timeline,created_at,expires_at,close_reason')
             .eq('id', order.id).single();
           if (data) setOrder(data as unknown as OrderView);
         }
@@ -169,6 +170,20 @@ export function OrderLookupPage() {
                 <span className="price-tag text-base"><span className="currency">¥</span>{Number(order.amount).toFixed(2)}</span>
               </div>
             </div>
+
+            {!!order.customer_messages?.length && (
+              <section className="rounded-xl border border-border bg-card p-4">
+                <h2 className="font-semibold">商家留言</h2>
+                <ul className="mt-2 space-y-3">
+                  {order.customer_messages.map((message, i) => (
+                    <li key={i}>
+                      <time className="text-xs text-muted-foreground">{new Date(message.at).toLocaleString('zh-CN')}</time>
+                      <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {order.status === 'completed' && order.delivery_text && (
               <section className="rounded-xl border border-border bg-card p-4">

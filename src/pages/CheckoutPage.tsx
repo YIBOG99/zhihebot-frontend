@@ -1,4 +1,4 @@
-import { checkoutChannels, openZpay, useZpayEnabled } from '@/lib/zpay';
+import { availableCheckoutChannels, checkoutChannelFee, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Copy, Check, Loader2, QrCode, Wallet, Coins, MessageCircle, TimerOff, ShieldCheck, RefreshCw, PiggyBank } from 'lucide-react';
@@ -10,9 +10,10 @@ import { requestCaptcha, type CaptchaChallenge } from '@/lib/order-captcha';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useMyRewardCoupons, type RewardCoupon } from '@/lib/referral';
-import { PAY_CHANNELS, CASHIER_PATH, feeSuffixOf, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
-import { useMyWallet, payWithBalance, switchOrderChannel, calcPayable, effectiveFeeRate } from '@/lib/wallet';
+import { PAY_CHANNELS, CASHIER_PATH, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
+import { useMyWallet, payWithBalance, switchOrderChannel } from '@/lib/wallet';
 import { formatYuan, scrollToTopNow } from '@/lib/utils';
+import type { CheckoutChannel } from '@/lib/types';
 import { parseRateLimitSeconds, useCountdownSeconds, rateLimitButtonLabel, fmtMinSec } from '@/lib/rate-limit';
 
 function genOrderNo() {
@@ -33,8 +34,9 @@ const CHANNEL_ICON: Record<string, typeof QrCode> = {
 export function CheckoutPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const navigate = useNavigate();
+  const zpay = useZpayEnabled();
   const { data: product, isLoading } = useProduct(id);
-  const { data: settings, isLoading: settingsLoading } = useSiteSettings();
+  const { data: settings, isLoading: settingsLoading, refetch: refreshSettings } = useSiteSettings();
   const { user } = useAuthSession();
   /** 登录用户的邀请奖励券（游客为空数组，不展示券选择区） */
   const { coupons } = useMyRewardCoupons(user?.id ?? null);
@@ -51,7 +53,6 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const submission = useRef(false);
   const retryOrder = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
-  const [hostedChannel, setHostedChannel] = useState<PayChannel>();
   /**
    * 频控拦截后的解禁时刻（epoch ms，0 表示未被拦）。
    * ⚠️ 秒数取服务端回传的「请 N 秒后再试」，不读本地配置——被拦那一刻只有 RPC 文案是真实等待时长。
@@ -176,39 +177,14 @@ export function CheckoutPage() {
   // 与服务端一致：抵扣至少保留 1 元应付
   const discount = selectedCoupon ? Math.max(0, Math.min(Number(selectedCoupon.amount), grossTotal - 1)) : 0;
   /** 手续费率（后台可调，非法值回退 4.6%） */
-  const feeRate = effectiveFeeRate(settings?.billing);
-
-  /** 充值类商品：余额不可用于代充，且文案不同 */
   const isRecharge = product.id.startsWith('recharge-');
-
-  /**
-   * 「选择支付方式」屏展示的通道：**以店主已配置的真实收款通道为准**，
-   * 不再被商品级 payment_methods 白名单筛掉。
-   * ⚠️ 用户明确要求：不得擅自收窄他已开通的支付方式（三个支付宝 + 微信必须全部出现）。
-   * 商品白名单仅作为后台勾选记录保留；未配置的收款方式不显示、不允许继续下单。
-   * 余额支付只在登录后展示（游客无法站内扣款），充值类商品不可用余额代充。
-   */
-  // 支付方式以店主在「后台 → 支付设置」配置的真实收款通道为准。
-  // 商品 payment_methods 仅是历史商品级勾选记录，不应再把店主已配置的支付宝2/3、微信或 USDT 隐藏掉。
-  // 余额仍只对登录用户开放，且充值订单不能用余额支付；未配置的外部通道不会显示。
-  const zpay = useZpayEnabled();
-  const configuredChannels = checkoutChannels(PAY_CHANNELS, zpay).filter((c) => {
-    return zpay && c.id !== 'balance';
-  });
-  const pickableChannels = configuredChannels;
-  const hostedChannels = zpay ? configuredChannels.filter(channel => channel.id !== 'balance') : [];
-  const selectedHostedChannel = hostedChannels.find(channel => channel.id === hostedChannel);
-  const hasExternalPaymentChannels = configuredChannels.some((c) => c.id !== 'balance');
-  console.log('[Checkout] 可选通道', {
-    productId: product.id,
-    whitelist: product.payment_methods,
-    configured: configuredChannels.map((c) => c.id),
-    shown: pickableChannels.map((c) => c.id),
-  });
-
-  /** 建单时按免手续费口径落库（此时通道未定），故应付 = 小计 − 券 */
+  const rules = settings?.checkout_channels;
+  const pickableChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
+  const hasExternalPaymentChannels = pickableChannels.length > 0;
   const total = Math.round((grossTotal - discount) * 100) / 100;
-  const hostedFee = selectedHostedChannel ? calcPayable(grossTotal, discount, selectedHostedChannel.id, feeRate).fee : 0;
+  const cleanEmail = email.trim();
+  const validEmail = cleanEmail.length <= 254 && /^[A-Za-z0-9_+%'-]+(\.[A-Za-z0-9_+%'-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(cleanEmail);
+  const rateOf = (c: PayChannel) => rules?.[c as CheckoutChannel]?.rate ?? 0;
   const balanceAvailable = wallet?.available ?? 0;
 
   /** 推荐角标是否展示（后台 recommend.enabled，缺省视为开启） */
@@ -225,8 +201,7 @@ export function CheckoutPage() {
       toast.error('在线支付尚未开放，请稍后再试');
       return;
     }
-    if (product?.email_delivery && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast.error('此商品需要有效的收件邮箱'); return; }
-    if (!email && !phone) { toast.error('请至少填写邮箱或手机号'); return; }
+    if (!validEmail) { toast.error('请填写有效的邮箱地址'); return; }
     // 本地验证码用于防止误提交，不依赖远程接口。服务器仍负责订单频率限制。
     const captchaOn = true;
     if (!captcha) { toast.error('验证码尚未生成，请稍候重试'); void loadCaptcha(); return; }
@@ -253,7 +228,7 @@ export function CheckoutPage() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const fields = {
-        _product_id: product!.id, _quantity: quantity, _email: email || null,
+        _product_id: product!.id, _quantity: quantity, _email: cleanEmail,
         _phone: phone || null, _lookup_hash: hash, _note: note || null,
         _amount: total, _coupon: selectedCoupon?.code ?? null,
       };
@@ -284,14 +259,6 @@ export function CheckoutPage() {
       setExpiresAt(new Date(Date.now() + 30 * 60_000).toISOString());
       setPayExpired(false);
       setPayChannel('choose');
-      if (selectedHostedChannel) {
-        try {
-          await openZpay(selectedHostedChannel.id, orderNo, hash);
-          return;
-        } catch (error) {
-          toast.error(error instanceof Error ? error.message : '订单已创建，请在订单页重试支付');
-        }
-      }
       // 「订单已创建」屏是同一路由内换视图（href 未变），路由 onRendered 不会触发，
       // 必须在这里手动回顶，否则用户停在表单底部的提交按钮处。
       scrollToTopNow();
@@ -333,7 +300,7 @@ export function CheckoutPage() {
     // 与其他人工核账通道一样，调用服务端 RPC 记录 payment_method 后再展示地址。
     setSwitching(true);
     try {
-      if (zpay) { await openZpay(c, result.orderNo, orderPwHash); return; }
+      if (zpay) { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
       const r = await switchOrderChannel(result.orderNo, c, orderPwHash);
       console.log('[Checkout] switch channel', { order: result.orderNo, channel: c, ok: r.ok, amount: r.amount, msg: r.message });
       if (!r.ok) { toast.error(r.message); return; }
@@ -343,6 +310,7 @@ export function CheckoutPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '支付暂不可用');
     } finally {
+      void refreshSettings();
       setSwitching(false);
     }
   }
@@ -365,7 +333,7 @@ export function CheckoutPage() {
   }
 
   /** 所选通道的手续费明细（选择屏逐条展示「含手续费 ¥x.xx」时用） */
-  const feeOf = (c: PayChannel) => calcPayable(grossTotal, discount, c, feeRate).fee;
+  const feeOf = (c: PayChannel) => checkoutChannelFee(result?.amount ?? total, rateOf(c));
 
   if (result) {
     const usdt = settings?.payment?.usdt;
@@ -375,7 +343,7 @@ export function CheckoutPage() {
         <div className="glow-frame rounded-2xl border border-success/30 bg-success/5 p-6 text-center">
           <Check size={32} className="mx-auto mb-3 text-success" />
           <h1 className="text-xl font-bold text-foreground">订单已创建</h1>
-          <p className="mt-2 text-sm text-muted-foreground">请选择支付方式完成付款。支付宝收款码通道需店主核账后发卡；自动发卡需先完成正式支付接口配置。</p>
+          <p className="mt-2 text-sm text-muted-foreground">请选择支付方式，付款后自动核账。</p>
         </div>
 
         {/* Order info */}
@@ -383,7 +351,7 @@ export function CheckoutPage() {
           {[
             { label: '订单号', value: result.orderNo },
             { label: '商品', value: `${product.title} × ${quantity}` },
-            { label: '应付金额', value: `¥${result.amount.toFixed(2)}`, highlight: true, copyKey: 'order_amount' },
+            { label: '商品金额', value: `¥${result.amount.toFixed(2)}`, highlight: true, copyKey: 'order_amount' },
           ].map(({ label, value, highlight, copyKey }) => (
             <div key={label} className="flex items-center justify-between gap-4">
               <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
@@ -405,9 +373,9 @@ export function CheckoutPage() {
         {payExpired && (
           <div className="mt-6 rounded-xl border border-danger/30 bg-danger/5 p-6 text-center">
             <TimerOff size={30} className="mx-auto mb-3 text-danger" />
-            <h3 className="text-base font-bold text-foreground">订单已超时关闭</h3>
+            <h3 className="text-base font-bold text-foreground">支付时限已过</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              超过 30 分钟未完成付款，系统已自动关闭本订单。如需购买请重新下单；若你确信已经付款成功，请到查单页凭订单三要素核实或联系客服。
+              超过支付时限，无法继续付款。如需购买请重新下单；若你确信已经付款成功，请到查单页凭订单三要素核实或联系客服。
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Link to="/product/$id" params={{ id: product.id }}
@@ -428,10 +396,10 @@ export function CheckoutPage() {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">选择支付方式</p>
             {pickableChannels.length === 0 ? (
               <div className="rounded-xl border border-warning/30 bg-warning/5 p-5 text-sm leading-relaxed text-muted-foreground">
-                当前没有可用的支付方式。请稍后重试，或联系店主在后台「支付设置」中配置收款码、收款链接或 USDT 地址。
+                该商品暂时没有可用的支付方式。
               </div>
             ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               {pickableChannels.map((c) => {
                 const Icon = CHANNEL_ICON[c.icon] ?? QrCode;
                 const feeAmt = feeOf(c.id);
@@ -440,17 +408,15 @@ export function CheckoutPage() {
                     className={CHANNEL_CARD_BASE}>
                     <span className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
                       <Icon size={16} className={TONE_TEXT[c.tone]} /> {c.label}
-                      <span className={`text-[11px] font-semibold ${c.hasFee ? 'text-warning' : 'text-success'}`}>
-                        {feeSuffixOf(c.id, feeRate)}
+                      <span className={`text-[11px] font-semibold ${rateOf(c.id) > 0 ? 'text-warning' : 'text-success'}`}>
+                        {rateOf(c.id) ? `（手续费率 ${rateOf(c.id)}%）` : '（免手续费）'}
                       </span>
                       {recOn && c.recommended && (
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{recLabel}</span>
                       )}
                     </span>
                     <span className="text-xs leading-relaxed text-muted-foreground">{c.desc}</span>
-                    {c.hasFee && (
-                      <span className="text-[11px] text-muted-foreground">本单需支付 ¥{(result.amount + feeAmt).toFixed(2)}（含手续费 ¥{feeAmt.toFixed(2)}）</span>
-                    )}
+                    <span className="text-xs text-muted-foreground">手续费 ¥{feeAmt.toFixed(2)} · 应付 ¥{(result.amount + feeAmt).toFixed(2)}</span>
                     {c.id === 'balance' && (
                       <span className={`text-[11px] font-semibold ${balanceAvailable < result.amount ? 'text-warning' : 'text-success'}`}>
                         可用余额 ¥{balanceAvailable.toFixed(2)}{balanceAvailable < result.amount ? ' · 余额不足' : ''}
@@ -461,11 +427,7 @@ export function CheckoutPage() {
               })}
             </div>
             )}
-            {recOn && (
-              <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-                {settings?.recommend?.note || '请根据页面提示选择支付方式；转账类通道付款后需等待店主核账'}。
-              </p>
-            )}
+
           </div>
         )}
 
@@ -625,12 +587,13 @@ export function CheckoutPage() {
           {/* Contact */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">邮箱（与手机号二选一）</label>
-              <input type="email" required={product.email_delivery} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
+              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">邮箱（必填）</label>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
                 className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
+              {email !== '' && !validEmail && <p className="mt-1 text-xs text-warning">请输入有效的邮箱地址。</p>}
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">手机号</label>
+              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">手机号（选填）</label>
               <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="13800138000"
                 className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
             </div>
@@ -725,26 +688,6 @@ export function CheckoutPage() {
             </div>
           )}
 
-          {hostedChannels.length > 0 && (
-            <fieldset className="rounded-xl border border-border bg-card p-4" disabled={submitting}>
-              <legend className="px-1 text-sm font-semibold text-foreground">支付方式</legend>
-              <div className="flex flex-wrap gap-3">
-                {hostedChannels.map(({ id, label }) => (
-                  <label key={id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground">
-                    <input type="radio" name="checkout-channel" value={id} checked={hostedChannel === id} onChange={() => setHostedChannel(id)} />
-                    {label}
-                  </label>
-                ))}
-                {configuredChannels.some(channel => channel.id === 'balance') && (
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground">
-                    <input type="radio" name="checkout-channel" value="balance" checked={hostedChannel === 'balance'} onChange={() => setHostedChannel('balance')} />
-                    账户余额
-                  </label>
-                )}
-              </div>
-            </fieldset>
-          )}
-
           <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted-foreground">商品小计</span>
@@ -756,30 +699,22 @@ export function CheckoutPage() {
                 <span className="text-xs font-semibold text-success">-¥{discount.toFixed(2)}</span>
               </div>
             )}
-            {hostedFee > 0 && (
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">渠道手续费</span>
-                <span className="text-xs text-muted-foreground">¥{hostedFee.toFixed(2)}</span>
-              </div>
-            )}
             <div className="flex items-center justify-between pt-1">
-              <span className="text-sm font-semibold text-foreground">应付金额</span>
-              <span className="price-tag text-2xl"><span className="currency">¥</span>{(total + hostedFee).toFixed(2)}</span>
+              <span className="text-sm font-semibold text-foreground">商品金额</span>
+              <span className="price-tag text-2xl"><span className="currency">¥</span>{total.toFixed(2)}</span>
             </div>
             {zpay && <p className="pt-1 text-xs text-muted-foreground">{product.fulfillment_mode === 'text' ? '付款核实后，交付文本会显示在订单详情。' : '付款后自动核账。卡密不足时，补货后自动发放。'}</p>}
-            {!zpay && <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">
-              支付宝类通道需加收 {feeRate}% 渠道手续费，具体金额在你选择支付方式后显示。
-            </p>}
+            <p className="text-xs text-muted-foreground">提交后选择支付方式，并查看该通道的手续费和实付金额。</p>
           </div>
 
-          <button type="submit" disabled={submitting || throttled || (hostedChannels.length > 0 && !hostedChannel)}
-            className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 ${
+          <button type="submit" disabled={submitting || throttled || !validEmail || !hasExternalPaymentChannels}
+            className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-muted-foreground disabled:shadow-none ${
               throttled
                 ? 'border border-warning/40 bg-warning/10 text-warning'
                 : 'btn-sheen bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary-hover'
             }`}>
             {throttled ? <TimerOff size={16} /> : submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : selectedHostedChannel ? '提交订单并前往支付' : '提交订单并选择支付方式'}
+            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : '提交订单并选择支付方式'}
           </button>
 
           {throttled && (

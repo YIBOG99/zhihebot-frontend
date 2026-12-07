@@ -16,6 +16,7 @@ export interface OrderClientMeta {
   ip: string | null; country: string | null; region: string | null; city: string | null;
 }
 export interface OrderRow {
+  customer_messages?: { at: string; body: string }[];
   zpay_transactions?: { provider_order_no: string; provider_trade_no: string | null } | null;
   order_client_meta?: OrderClientMeta | null;
   id: string; user_id: string | null; product_id: string | null;
@@ -251,7 +252,9 @@ export interface WalletTx {
   id: string; kind: 'recharge' | 'spend' | 'unfreeze' | 'refund' | 'admin_adjust';
   amount: number; balance_after: number; order_id: string | null; note: string | null; created_at: string;
 }
-export interface SiteSettings { brand: Record<string, string>; contact: Record<string, string>; payment: PaymentChannels; seo: Record<string, string>; referral?: Record<string, unknown>; announcement?: AnnouncementConfig; branding?: BrandingConfig; captcha?: CaptchaConfig; billing?: BillingConfig; recommend?: RecommendConfig; }
+export type CheckoutChannel = 'alipay' | 'alipay_qr' | 'wechat';
+export type CheckoutChannelRules = Record<CheckoutChannel, { enabled: boolean; rate: number }>;
+export interface SiteSettings { checkout_channels?: CheckoutChannelRules; brand: Record<string, string>; contact: Record<string, string>; payment: PaymentChannels; seo: Record<string, string>; referral?: Record<string, unknown>; announcement?: AnnouncementConfig; branding?: BrandingConfig; captcha?: CaptchaConfig; billing?: BillingConfig; recommend?: RecommendConfig; }
 export interface DashboardPoint { day: string; visits: number; order_count: number; revenue: number; }
 export interface BossSalesRow { title: string; sold_count: number; revenue: number; }
 export interface DashboardData {

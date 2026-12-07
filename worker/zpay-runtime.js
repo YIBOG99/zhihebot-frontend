@@ -66,15 +66,17 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       if (Number(request.headers.get("Content-Length")) > 2048) return null;
       const content = await request.text();
       if (content.length > 2048) return null;
-      const { channel, orderNo, passwordHash } = JSON.parse(content) ?? {};
+      const { channel, orderNo, passwordHash, expectedAmount } = JSON.parse(content) ?? {};
       if (!Object.hasOwn(CHANNELS, channel) || typeof orderNo !== "string" ||
           !/^ZH[0-9]{8}[A-Z0-9]{6}$/.test(orderNo)) return null;
+      if (expectedAmount !== undefined && (typeof expectedAmount !== "number" || !Number.isFinite(expectedAmount) || expectedAmount <= 0)) return null;
       const user = await userId(request);
       if (pilot && !user) return null;
       const result = await db("rpc/zpay_start_hosted_checkout", {
         _order_id: orderNo,
         _channel: channel,
         _user_id: user,
+        ...(expectedAmount === undefined ? {} : { _expected_amount: expectedAmount }),
         _lookup_hash: !pilot && typeof passwordHash === "string" && /^[a-f0-9]{64}$/.test(passwordHash) ? passwordHash : null,
       });
       if (!result?.provider_order_no) return result ?? null;

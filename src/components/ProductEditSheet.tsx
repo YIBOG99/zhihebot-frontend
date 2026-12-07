@@ -215,7 +215,8 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
                 );
               })}
             </div>
-            {d.payment_methods.length === 0 && <p className={errCls}>未勾选任何支付方式，前台将不显示收款方式区块</p>}
+            <p className="text-xs text-muted-foreground">客户只会看到在全站支付设置中也已开启的通道。</p>
+            {d.payment_methods.length === 0 && <p className={errCls}>此商品未开放支付通道</p>}
           </Group>
 
           <Group title="详情页文案">

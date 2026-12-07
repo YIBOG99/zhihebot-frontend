@@ -4,10 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useAuthSession } from '@/hooks/use-auth-session';
-import { checkoutChannels, checkZpayStatus, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
+import { availableCheckoutChannels, checkoutChannelFee, checkZpayStatus, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { PAY_CHANNELS } from '@/lib/pay-channels';
-import { callOrderRpc } from '@/lib/queries';
-import type { OrderRow } from '@/lib/types';
+import { callOrderRpc, useSiteSettings, useProduct } from '@/lib/queries';
+import type { CheckoutChannel, OrderRow } from '@/lib/types';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 
 export function PayResumePage() {
@@ -31,13 +31,19 @@ export function PayResumePage() {
   });
 
   const order = orderQuery.data;
+  const { data: product } = useProduct(order?.product_id ?? '');
+  const { data: settings, refetch: refreshSettings } = useSiteSettings();
   const attempt = order?.zpay_transactions;
   const bound = lockedZpayChannel(order?.payment_method);
   const pending = order?.status === 'pending_payment';
   const timedOut = expired || (!!order?.expires_at && Date.parse(order.expires_at) <= Date.now());
   const canPay = pending && !timedOut && enabled;
-  const channels = checkoutChannels(PAY_CHANNELS, true).filter(({ id: channel }) =>
-    channel !== 'balance' && (!bound || channel === bound));
+  const rules = settings?.checkout_channels;
+  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, product?.payment_methods ?? [])
+    .filter(({ id: channel }) => !bound || channel === bound);
+  const fee = (channel: CheckoutChannel) => bound ? Number(order?.channel_fee ?? 0)
+    : checkoutChannelFee(Number(order?.amount ?? 0), rules?.[channel]?.rate ?? 0);
+  const payable = (channel: CheckoutChannel) => Number((Number(order?.amount ?? 0) + (bound ? 0 : fee(channel))).toFixed(2));
 
   async function check() {
     if (!attempt || checking) return;
@@ -76,7 +82,7 @@ export function PayResumePage() {
                   : order.status === 'closed' ? '订单已关闭。'
                   : attempt ? '暂未核实到账。如果已经付款，请先查询结果。'
                   : timedOut ? '已超过支付时限。如需购买，可返回商品页重新下单。'
-                  : !enabled ? '支付服务暂不可用，订单已保留。'
+                  : !enabled || channels.length === 0 ? '该商品暂无可用支付方式，订单已保留。'
                   : '请选择支付方式，无需重新下单。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-3 text-sm">
@@ -90,10 +96,10 @@ export function PayResumePage() {
                     onClick={async () => {
                       if (busy) return;
                       setBusy(true);
-                      try { await openZpay(channel.id, order.id); }
+                      try { await openZpay(channel.id, order.id, null, payable(channel.id as CheckoutChannel)); }
                       catch (error) { toast.error(error instanceof Error ? error.message : '暂时无法打开支付页面'); }
-                      finally { setBusy(false); void orderQuery.refetch(); }
-                    }}>{busy ? '正在打开…' : attempt ? `继续${channel.label}（尚未付款）` : channel.label}</button>
+                      finally { setBusy(false); void orderQuery.refetch(); void refreshSettings(); }
+                    }}>{busy ? '正在打开…' : attempt ? `继续${channel.label}（尚未付款）` : channel.label}<span className="block text-xs text-muted-foreground">手续费 ¥{fee(channel.id as CheckoutChannel).toFixed(2)} · 应付 ¥{payable(channel.id as CheckoutChannel).toFixed(2)}</span></button>
                 ))}
                 {pending && !attempt && !bound && <button type="button" disabled={busy}
                   className="rounded-lg border border-border px-4 py-2"
