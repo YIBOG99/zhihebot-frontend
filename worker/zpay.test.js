@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID } from './zpay.js';
+import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID,validatePaidNotification } from './zpay.js';
 const md5=async data=>createHash('md5').update(data).digest();
 test('canonical ASCII sorting and raw values',()=>assert.equal(signingText({z:'你好 & x',a:'1',empty:'',sign:'skip',sign_type:'MD5',b:'0'}),'a=1&b=0&z=你好 & x'));
 test('signature generation and tampering',async()=>{
@@ -32,4 +32,17 @@ test('safe gateway error classification',async()=>{
  for(const [status,expected] of [[302,'GATEWAY_REDIRECT'],[403,'GATEWAY_HTTP_403'],[503,'GATEWAY_HTTP_503']]) assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('private',{status})),{ok:false,reason:expected});
  assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('<html>blocked</html>')),{ok:false,reason:'GATEWAY_INVALID_RESPONSE'});
  assert.deepEqual(await checkMerchant('fixture-key',async()=>{throw Error('private fixture-key')}),{ok:false,reason:'GATEWAY_NETWORK_ERROR'});
+});
+
+test('paid callback must match trusted order, amount, merchant, type and transaction',async()=>{
+ const key='fixture-secret';
+ const attempt={channel:'alipay1',orderNo:'ZH123',amount:'10.00',tradeNo:'fixture-trade'};
+ const fields={pid:PID,type:'alipay',cid:'25824',out_trade_no:'ZH123',trade_no:'fixture-trade',trade_status:'TRADE_SUCCESS',money:'10.00',sign_type:'MD5'};
+ fields.sign=await sign(fields,key,md5);
+ assert.equal(await validatePaidNotification(fields,attempt,key,md5),true);
+ for(const patch of [{money:'0.01'},{pid:'other'},{out_trade_no:'other'},{trade_no:'other'},{type:'wxpay'},{cid:'27251'},{trade_status:'WAIT_BUYER_PAY'}]){
+  const changed={...fields,...patch};changed.sign=await sign(changed,key,md5);
+  assert.equal(await validatePaidNotification(changed,attempt,key,md5),false);
+ }
+ assert.equal(await validatePaidNotification({...fields,sign:'0'.repeat(32)},attempt,key,md5),false);
 });

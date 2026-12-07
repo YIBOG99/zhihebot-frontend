@@ -78,3 +78,16 @@ export async function queryPayment(orderNo,key,fetcher=fetch) {
  url.search=new URLSearchParams({act:"order",pid:PID,key,out_trade_no:orderNo});
  return requestJson(url,{},fetcher);
 }
+
+// Validate callback evidence against a server-owned payment attempt. No database mutation here.
+export async function validatePaidNotification(fields,attempt,key,digest) {
+ if(!fields||!attempt||!Object.hasOwn(CHANNELS,attempt.channel))return false;
+ const channel=CHANNELS[attempt.channel];
+ if(fields.pid!==PID||fields.trade_status!=="TRADE_SUCCESS"||fields.type!==channel.type)return false;
+ if(fields.out_trade_no!==attempt.orderNo||typeof fields.trade_no!=="string"||!fields.trade_no||fields.trade_no.length>128)return false;
+ if(attempt.tradeNo&&fields.trade_no!==attempt.tradeNo)return false;
+ if(fields.cid!==undefined&&fields.cid!==channel.cid)return false;
+ try {if(amountToCents(fields.money)!==amountToCents(attempt.amount))return false;
+ return await verifySignature(fields,key,digest);
+ }catch{return false;}
+}
