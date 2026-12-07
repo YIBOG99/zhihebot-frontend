@@ -1,5 +1,5 @@
 import { checkoutChannels, openZpay, useZpayEnabled } from '@/lib/zpay';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Copy, Check, Loader2, QrCode, Wallet, Coins, MessageCircle, TimerOff, ShieldCheck, RefreshCw, PiggyBank } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,7 +18,7 @@ import { parseRateLimitSeconds, useCountdownSeconds, rateLimitButtonLabel, fmtMi
 function genOrderNo() {
   const d = new Date();
   const ts = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('');
-  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const rand = (crypto.getRandomValues(new Uint32Array(1))[0] % 36 ** 6).toString(36).padStart(6, '0').toUpperCase();
   return `ZH${ts}${rand}`;
 }
 
@@ -49,6 +49,8 @@ export function CheckoutPage() {
   const [confirmPw, setConfirmPw] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submission = useRef(false);
+  const retryOrder = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
   const [hostedChannel, setHostedChannel] = useState<PayChannel>();
   /**
    * 频控拦截后的解禁时刻（epoch ms，0 表示未被拦）。
@@ -244,26 +246,34 @@ export function CheckoutPage() {
       hash = await hashPassword(lookupPw);
     }
 
+    if (submission.current) return;
+    submission.current = true;
     setSubmitting(true);
     try {
-      const orderNo = genOrderNo();
       const { data: { session } } = await supabase.auth.getSession();
+      const fields = {
+        _product_id: product!.id, _quantity: quantity, _email: email || null,
+        _phone: phone || null, _lookup_hash: hash, _note: note || null,
+        _amount: total, _coupon: selectedCoupon?.code ?? null,
+      };
+      const fingerprint = JSON.stringify([session?.user.id, fields]);
+      const orderNo = retryOrder.current?.fingerprint === fingerprint ? retryOrder.current.id : genOrderNo();
+      retryOrder.current = { fingerprint, id: orderNo };
       const response = await fetch('/api/zpay/order', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({
-          _id: orderNo, _product_id: product!.id, _quantity: quantity,
-          _email: email || null, _phone: phone || null, _lookup_hash: hash,
-          _note: note || null, _amount: total, _coupon: selectedCoupon?.code ?? null,
-        }),
-      });
+        body: JSON.stringify({ _id: orderNo, ...fields }),
+        signal: AbortSignal.timeout(18_000),
+      }).catch(() => { throw new Error('下单响应超时，请保留当前信息并重试。系统会继续处理同一笔请求。'); });
       const data = await response.json().catch(() => null);
       if (!response.ok || data?.ok !== true) {
+        if (response.status >= 400 && response.status < 500) retryOrder.current = undefined;
         throw new Error(data?.message || '下单服务暂不可用，请稍后重试。');
       }
+      retryOrder.current = undefined;
       // 记住本次联系方式与查询密码，下次下单免填
       saveBuyerInfo({ pwHash: hash, password: savedHash && lookupPw === MASK ? '•'.repeat(8) : lookupPw, email, phone });
       // 游客单建单后「更换支付方式」要靠这把钥匙做归属校验，必须留在内存里
@@ -298,6 +308,7 @@ export function CheckoutPage() {
       // 凭证是一次性的：无论答错、过期还是被占用，都必须换新题才能再次提交
       if (captchaOn) void loadCaptcha();
     } finally {
+      submission.current = false;
       setSubmitting(false);
     }
   }

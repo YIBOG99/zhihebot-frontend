@@ -17,6 +17,7 @@ export function useZpayEnabled() {
       const response = await fetch('/api/zpay/channels', {
         headers: data.session ? { Authorization: `Bearer ${data.session.access_token}` } : undefined,
         cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
       });
       return response.ok && (await response.json()).enabled === true;
     },
@@ -42,6 +43,14 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
   });
 }
 
+export async function checkZpayStatus(providerOrder: string) {
+  const response = await fetch('/api/zpay/status?out_trade_no=' + encodeURIComponent(providerOrder), {
+    cache: 'no-store', signal: AbortSignal.timeout(22_000),
+  });
+  if (!response.ok) throw new Error('付款状态暂不可用');
+  return await response.json() as { state: string; order?: string };
+}
+
 export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null) {
   if (!Object.hasOwn(CHANNELS, channel)) throw new Error('该支付方式暂不可用');
   const { data } = await supabase.auth.getSession();
@@ -53,7 +62,8 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
     },
     body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash }),
     cache: 'no-store',
-  });
+    signal: AbortSignal.timeout(18_000),
+  }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
     throw new Error(checkout.error === 'PAYMENT_CHANNEL_LOCKED'

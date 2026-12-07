@@ -5,6 +5,7 @@ import { CreditCard, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OrderRow } from '@/lib/types';
 import { DeliveryPanel } from '@/components/DeliveryPanel';
+import { lockedZpayChannel } from '@/lib/zpay';
 import { callOrderRpc } from '@/lib/queries';
 
 const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
@@ -22,7 +23,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'completed', label: '已完成' },
 ];
 
-interface Props { orders: OrderRow[]; loading: boolean; err: string | null; }
+interface Props { orders: OrderRow[]; loading: boolean; err: string | null; onChanged: () => void; }
 
 /** 剩余支付时间文案（MM:SS），基于服务端 expires_at 计算 */
 function remainText(expiresAt: string): string {
@@ -38,13 +39,15 @@ const CLOSE_LABEL: Record<string, string> = {
 
 /**
  * 待付款订单的操作行：继续支付 + 取消订单。
- * 取消采用单击直接执行，避免移动端二次确认状态不明显导致用户误以为按钮失效。
  */
 function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: (orderId: string) => void }) {
   const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const bound = Boolean(lockedZpayChannel(order.payment_method) || order.payment_ref);
 
   async function handleCancel() {
     if (busy) return;
+    if (!armed) { setArmed(true); return; }
     setBusy(true);
     try {
       const r = await callOrderRpc('order_customer_cancel', order.id);
@@ -58,6 +61,7 @@ function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: 
       console.error('[MyOrdersPanel] cancel order failed:', error);
       toast.error(error instanceof Error ? error.message : '取消失败，请稍后重试');
     } finally {
+      setArmed(false);
       setBusy(false);
     }
   }
@@ -66,18 +70,18 @@ function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: 
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Link to="/pay/resume/$id" params={{ id: order.id }}
         className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.99]">
-        <CreditCard size={13} /> 继续支付
+        <CreditCard size={13} /> {bound ? '查看付款结果' : '继续支付'}
       </Link>
-      <button type="button" onClick={() => void handleCancel()} disabled={busy}
+      {!bound && order.status === 'pending_payment' && <button type="button" onClick={() => void handleCancel()} disabled={busy}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-danger/40 hover:text-danger disabled:opacity-60"
       >
-        <X size={13} /> {busy ? '取消中…' : '取消订单'}
-      </button>
+        <X size={13} /> {busy ? '取消中…' : armed ? '确认取消' : '取消订单'}
+      </button>}
     </div>
   );
 }
 
-export function MyOrdersPanel({ orders, loading, err }: Props) {
+export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   // RPC 成功后立即在界面反映关闭状态，不要求用户手动刷新个人中心。
   const [locallyClosed, setLocallyClosed] = useState<Record<string, boolean>>({});
@@ -117,7 +121,10 @@ export function MyOrdersPanel({ orders, loading, err }: Props) {
       ) : (
         <ul className="space-y-3">
           {list.map((o) => {
-            const st = STATUS_LABEL[o.status] ?? { label: o.status, cls: '' };
+            const awaiting = o.status === 'pending_payment' && !!lockedZpayChannel(o.payment_method);
+            const expired = o.status === 'pending_payment' && !!o.expires_at && Date.parse(o.expires_at) <= Date.now();
+            const original = STATUS_LABEL[o.status] ?? { label: o.status, cls: '' };
+            const st = { ...original, label: awaiting ? '待核实付款' : expired ? '支付已超时' : original.label };
             const snap = o.product_snapshot as Record<string, unknown>;
             return (
               <li key={o.id} className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/25">
@@ -144,8 +151,8 @@ export function MyOrdersPanel({ orders, loading, err }: Props) {
                 )}
                 {/* 待付款 / 支付中且仍在时限内：给出续付与主动取消入口 */}
                 {(o.status === 'pending_payment' || o.status === 'pay_processing')
-                  && (!o.expires_at || new Date(o.expires_at) > new Date()) && (
-                  <PendingActions order={o} onCancelled={(orderId) => setLocallyClosed((prev) => ({ ...prev, [orderId]: true }))} />
+                  && (awaiting || !expired) && (
+                  <PendingActions order={o} onCancelled={(orderId) => { setLocallyClosed((prev) => ({ ...prev, [orderId]: true })); onChanged(); }} />
                 )}
                 {o.status === 'completed' && o.card_secret && (
                   <div className="mt-3">

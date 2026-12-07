@@ -2,6 +2,7 @@
 // ⚠️ 手续费的最终判定在 order_create RPC 内部（再读一次 site_settings.billing），
 //    这里只是给前端做「实时联动显示」，两边必须用同一个公式，否则建单会被金额校验拒绝。
 import { useQuery } from '@tanstack/react-query';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { supabase } from '@/supabase/client';
 import type { WalletInfo, BillingConfig } from '@/lib/types';
 
@@ -41,9 +42,10 @@ export function calcPayable(gross: number, discount: number, channel: string, ra
 
 /** 我的钱包（仅登录可用；未登录返回空结构，调用侧 enabled 控制） */
 export function useMyWallet(enabled = true) {
+  const { user } = useAuthSession();
   return useQuery({
-    queryKey: ['my-wallet'],
-    enabled,
+    queryKey: ['my-wallet', user?.id],
+    enabled: enabled && !!user,
     retry: 2,
     retryDelay: (attempt) => Math.min(1_000 * 2 ** attempt, 5_000),
     refetchOnWindowFocus: true,

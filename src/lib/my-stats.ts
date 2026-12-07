@@ -1,30 +1,26 @@
 // 个人中心数据层：我的订单查询 + 消费统计汇总
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/supabase/client';
 import type { OrderRow, ProfileRow } from '@/lib/types';
 
 /** 当前账号的订单列表（RLS 已限制只能读自己的行） */
 export function useMyOrders(userId: string | null) {
-  const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!userId) { setOrders([]); return; }
-    let alive = true;
-    setLoading(true);
-    setErr(null);
-    supabase.from('orders').select('*').eq('user_id', userId).order('created_at', { ascending: false })
-      .then(({ data, error }) => {
-        if (!alive) return;
-        if (error) { console.error('[useMyOrders]', error.code, error.message); setErr(error.message); }
-        else setOrders((data ?? []) as OrderRow[]);
-        setLoading(false);
-      });
-    return () => { alive = false; };
-  }, [userId]);
-
-  return { orders, loading, err };
+  const query = useQuery({
+    queryKey: ['my-orders', userId],
+    enabled: !!userId,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from('orders').select('*')
+        .eq('user_id', userId!).order('created_at', { ascending: false }).abortSignal(signal);
+      if (error) throw error;
+      return (data ?? []) as OrderRow[];
+    },
+    refetchInterval: (query) => query.state.data?.some((order) =>
+      order.status === 'paid_pending_delivery' || (order.status === 'pending_payment' && order.payment_method?.startsWith('zpay_')),
+    ) ? 30_000 : false,
+  });
+  return { orders: query.data ?? [], loading: query.isLoading, err: query.isError ? '订单暂时无法读取' : null,
+    refresh: query.refetch, refreshing: query.isFetching };
 }
 
 /** 当前账号的资料行（含真实邮箱与注册时间） */

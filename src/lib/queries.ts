@@ -165,7 +165,7 @@ export async function callOrderRpc(fn: 'order_confirm_payment' | 'order_close' |
   const { data, error } = await supabase.rpc(fn, { _order_id: orderId });
   if (error) {
     console.error(`[callOrderRpc:${fn}] transport error:`, error.code, error.message);
-    return { ok: false, message: `${error.code ?? ''} ${error.message}`.trim() };
+    return { ok: false, message: fn === 'order_customer_cancel' ? '暂时无法取消订单，请刷新后重试。' : `${error.code ?? ''} ${error.message}`.trim() };
   }
   // order_close 已改为标量 TEXT 返回（NULL=成功，非 NULL=错误文案），彻底绕开布尔列序列化问题
   if (typeof data === 'string') {

@@ -1,4 +1,5 @@
 // 个人中心主页面：统一登录守卫、资料、钱包、邀请、订单与异常恢复入口。
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { LogOut, Package, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,9 +16,10 @@ import { WalletCard } from '@/components/account/WalletCard';
 
 export function AccountPage() {
   const { user, emailConfirmedAt, loading } = useAuthSession();
+  const queryClient = useQueryClient();
   const adminState = useIsAdmin();
   const { profile } = useMyProfile(user?.id ?? null);
-  const { orders, loading: loadingOrders, err } = useMyOrders(user?.id ?? null);
+  const { orders, loading: loadingOrders, err, refresh, refreshing } = useMyOrders(user?.id ?? null);
   const referral = useReferral(user?.id ?? null);
   const stats = computeMyStats(orders);
 
@@ -33,7 +35,8 @@ export function AccountPage() {
   }
 
   function handleRefresh() {
-    window.location.reload();
+    void refresh();
+    void queryClient.invalidateQueries({ queryKey: ['my-wallet'] });
   }
 
   if (loading) {
@@ -69,8 +72,8 @@ export function AccountPage() {
             <p className="mt-0.5 text-[11px] text-muted-foreground">账户、钱包、邀请奖励与订单管理</p>
           </div>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={handleRefresh} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground" title="重新加载所有个人中心数据">
-              <RefreshCw size={13} /> 刷新数据
+            <button type="button" onClick={handleRefresh} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground" title="重新加载所有个人中心数据">
+              <RefreshCw size={13} className={refreshing ? 'animate-spin' : undefined} /> 刷新数据
             </button>
             <button type="button" onClick={handleLogout} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-danger">
               <LogOut size={13} /> 退出登录
@@ -85,8 +88,6 @@ export function AccountPage() {
             <AlertTriangle size={17} className="mt-0.5 shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground">部分订单数据暂时无法读取</p>
-              <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">{err}</p>
-              <p className="mt-1 text-xs text-muted-foreground">如果反复出现，通常需要检查当前网站连接的 Supabase 项目及数据库迁移状态；单纯刷新无法补建缺失的数据表或函数。</p>
             </div>
             <button type="button" onClick={handleRefresh} className="shrink-0 text-xs font-semibold text-primary hover:underline">重试</button>
           </div>
@@ -111,7 +112,7 @@ export function AccountPage() {
         </section>
 
         <section aria-label="我的订单">
-          <MyOrdersPanel orders={orders} loading={loadingOrders} err={err} />
+          <MyOrdersPanel orders={orders} loading={loadingOrders} err={err} onChanged={() => { void refresh(); }} />
         </section>
       </div>
     </main>

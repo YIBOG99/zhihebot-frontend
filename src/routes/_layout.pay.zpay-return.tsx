@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { checkZpayStatus } from '@/lib/zpay';
 import { useQuery } from '@tanstack/react-query';
 
 export const Route = createFileRoute('/_layout/pay/zpay-return')({
@@ -11,14 +12,11 @@ export const Route = createFileRoute('/_layout/pay/zpay-return')({
 
 function ZpayReturn() {
   const { out_trade_no: providerOrder } = Route.useSearch();
-  const { data: payment } = useQuery({
+  const { data: payment, isError, isFetching, refetch } = useQuery({
     queryKey: ['zpay', 'status', providerOrder],
     enabled: !!providerOrder,
-    queryFn: async () => {
-      const response = await fetch('/api/zpay/status?out_trade_no=' + providerOrder, { cache: 'no-store' });
-      if (!response.ok) throw new Error('订单状态暂不可用');
-      return await response.json() as { state: string; order?: string };
-    },
+    queryFn: () => checkZpayStatus(providerOrder),
+    retry: 1,
     refetchInterval: ({ state }) => state.data?.state === 'settled' || state.data?.state === 'review' ? false : 5000,
   });
   const state = payment?.state;
@@ -41,6 +39,12 @@ function ZpayReturn() {
           className="mt-6 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">
           查看订单
         </Link>
+        {providerOrder && state !== 'settled' && state !== 'review' && (
+          <button type="button" disabled={isFetching} onClick={() => void refetch()}
+            className="ml-3 mt-3 rounded-xl border border-border px-4 py-2 text-sm disabled:opacity-60">
+            {isFetching ? '正在核实…' : isError ? '重试查询' : '刷新付款状态'}
+          </button>
+        )}
       </div>
     </section>
   );
