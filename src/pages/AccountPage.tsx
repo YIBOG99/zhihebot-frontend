@@ -1,3 +1,4 @@
+import { accountDisplayName } from '@/lib/account-display';
 // 个人中心主页面：统一登录守卫、资料、钱包、邀请、订单与异常恢复入口。
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -94,7 +95,7 @@ export function AccountPage() {
         )}
 
         <ProfileSummaryCard
-          username={user.displayName || (/^u_[a-z0-9]+/i.test(user.username) ? '用户' : user.username)}
+          username={accountDisplayName(user)}
           profile={profile}
           emailConfirmedAt={emailConfirmedAt}
           totalSpent={stats.totalSpent}

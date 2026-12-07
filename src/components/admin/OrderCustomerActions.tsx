@@ -50,7 +50,6 @@ export function OrderCustomerActions({ order, reload }: { order: OrderRow; reloa
           <button type="button" disabled={saving} onClick={() => setAction(undefined)} className="px-3 text-xs text-muted-foreground">取消</button>
         </div>
       </form>}
-      {order.delivery_text && <details className="text-sm"><summary>已交付文本</summary><p className="whitespace-pre-wrap break-words">{order.delivery_text}</p></details>}
       {!!order.customer_messages?.length && <details className="text-sm"><summary>客户留言（{order.customer_messages.length}）</summary>
         {order.customer_messages.map((message, i) => <p key={i} className="mt-1 whitespace-pre-wrap break-words">{message.body}</p>)}
       </details>}

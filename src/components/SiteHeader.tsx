@@ -5,6 +5,7 @@ import { useCategories, useBranding } from '@/lib/queries';
 import { BrandLogo, useBrandName } from '@/components/BrandLogo';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useIsAdmin } from '@/hooks/use-is-admin';
+import { accountDisplayName } from '@/lib/account-display';
 import { supabase } from '@/supabase/client';
 
 const NAV_LINKS = [
@@ -17,6 +18,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const { data: categories = [] } = useCategories();
   const { user } = useAuthSession();
+  const name = user ? accountDisplayName(user) : '';
   const adminState = useIsAdmin();
   const brandName = useBrandName();
   const { tagline } = useBranding();
@@ -27,7 +29,7 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-xl header-glow">
+    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-xl header-glow store-header">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
           <BrandLogo size={48} rounded="lg" />
@@ -61,8 +63,8 @@ export function SiteHeader() {
                 </Link>
               )}
               <Link to="/account" className="flex items-center gap-2 rounded-full border border-border bg-surface py-1.5 pl-1.5 pr-3 text-sm text-foreground hover:border-primary/40 transition-colors">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{user.username.slice(0, 1).toUpperCase()}</span>
-                <span className="max-w-[100px] truncate">{user.username}</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{Array.from(name)[0]?.toUpperCase()}</span>
+                <span className="max-w-[100px] truncate">{name}</span>
               </Link>
               <button onClick={logout} title="退出登录" className="rounded-full p-2 text-muted-foreground hover:bg-surface hover:text-danger transition"><LogOut size={15} /></button>
             </div>
@@ -73,6 +75,8 @@ export function SiteHeader() {
           )}
           <button
             onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-controls="mobile-store-menu"
             aria-label={open ? '关闭菜单' : '打开菜单'}
             className="rounded-xl p-2.5 text-foreground transition hover:bg-surface xl:hidden"
           >
@@ -82,7 +86,7 @@ export function SiteHeader() {
       </div>
 
       {open && (
-        <div className="border-t border-border bg-background px-4 py-3 xl:hidden">
+        <div id="mobile-store-menu" className="store-mobile-menu border-t border-border px-4 py-3 xl:hidden">
           <div className="grid grid-cols-2 gap-2 pb-3">
             <Link to="/" onClick={() => setOpen(false)} className="mobile-nav-pill">首页</Link>
             {categories.map((c) => (
@@ -97,7 +101,7 @@ export function SiteHeader() {
             {user ? (
               <>
                 {adminState === 'granted' && <Link to="/admin" onClick={() => setOpen(false)} className="text-sm font-semibold text-primary">后台管理</Link>}
-                <Link to="/account" onClick={() => setOpen(false)} className="text-sm font-semibold text-foreground">{user.username} · 个人中心</Link>
+                <Link to="/account" onClick={() => setOpen(false)} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground"><span className="truncate">{name}</span><span className="shrink-0 text-xs text-muted-foreground">个人中心</span></Link>
                 <button onClick={logout} className="text-sm text-muted-foreground">退出登录</button>
               </>
             ) : (

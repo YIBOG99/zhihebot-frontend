@@ -1,20 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { Search, Loader2, KeyRound, AlertCircle } from 'lucide-react';
+import { Search, Loader2, KeyRound, AlertCircle, ArrowUpRight, Clipboard, PackageCheck, Activity, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
-import { DeliveryPanel } from '@/components/DeliveryPanel';
+import { OrderDelivery } from '@/components/OrderDelivery';
+import { copyDeliveryText } from '@/components/DeliveryPanel';
+import { PAYMENT_LABEL } from '@/lib/pay-channels';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { loadBuyerInfo, hashPassword } from '@/lib/buyer-vault';
 
-const STATUS_LABEL: Record<string, { cls: string }> = {
-  pending_payment:       { cls: 'bg-warning/15 text-warning' },
-  pay_processing:        { cls: 'bg-info/15 text-info' },
-  paid_pending_delivery: { cls: 'bg-info/15 text-info' },
-  completed:             { cls: 'bg-success/15 text-success' },
-  closed:                { cls: 'bg-muted/20 text-muted-foreground' },
-};
+const orderTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+function formatOrderTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : orderTime.format(date);
+}
 
 interface OrderView {
   payment_status?: string | null;
@@ -46,6 +49,7 @@ export function OrderLookupPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [verifiedLookup, setVerifiedLookup] = useState<{ _order_id: string; _contact: string; _password_hash: string } | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 本机记住的查询密码摘要（掩码态时直接用它比对，免手输） */
@@ -108,142 +112,128 @@ export function OrderLookupPage() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [verifiedLookup, awaitingPayment, awaitingDelivery]);
 
+  useEffect(() => {
+    if (!order?.id || !window.matchMedia('(max-width: 767px)').matches) return;
+    const frame = requestAnimationFrame(() => resultRef.current?.scrollIntoView({
+      block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    }));
+    return () => cancelAnimationFrame(frame);
+  }, [order?.id]);
+
+  const snapshot = order?.product_snapshot;
+  const unitPrice = typeof snapshot?.price === 'number' && Number.isFinite(snapshot.price) ? snapshot.price : null;
+  const channel = order?.payment_method;
+  const verifiedContact = verifiedLookup?._contact;
+
+  async function copyValue(value: string, label: string) {
+    if (await copyDeliveryText(value)) toast.success(`${label}已复制`);
+    else toast.error('复制失败，请选中文字手动复制');
+  }
+
   return (
-    <div className="min-h-screen bg-background">
-      <div className="border-b border-border bg-surface/80 backdrop-blur-sm">
-        <div className="mx-auto max-w-lg px-4 py-3 text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">首页</Link> / 订单查询
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-lg px-4 sm:px-6 py-12">
-        <div className="mb-8 text-center">
-          <div className="glow-frame mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <KeyRound size={22} className="text-primary" />
+    <main className="order-experience">
+      <div className="order-workspace">
+        <div className="order-query-rail">
+          <nav aria-label="当前位置" className="experience-breadcrumb">
+            <Link to="/">首页</Link><span aria-hidden="true">/</span><span>订单查询</span>
+          </nav>
+          <div className="order-intro">
+            <span className="order-intro-icon"><KeyRound size={21} /></span>
+            <h1>自助查单<span className="experience-accent">与取货</span></h1>
+            <p>使用下单资料验证订单，查看付款、交付与商家留言。</p>
           </div>
-          <h1 className="text-2xl font-bold text-foreground">订单查询</h1>
-          <p className="mt-2 text-sm text-muted-foreground">输入下单时的订单号、联系方式与查询密码取货</p>
+
+          <form onSubmit={handleSearch} className="experience-panel order-query" aria-busy={loading}>
+            {[
+              { id: 'lookup-order', label: '订单号', value: orderNo, onChange: setOrderNo, placeholder: 'ZH20260920XXXXXX', type: 'text', autoComplete: 'off' },
+              { id: 'lookup-contact', label: '下单邮箱或手机号', value: contact, onChange: setContact, placeholder: 'you@example.com', type: 'text', autoComplete: 'off' },
+              { id: 'lookup-password', label: '查询密码', value: password, onChange: setPassword, placeholder: '输入查询密码', type: 'password', autoComplete: 'off' },
+            ].map(({ id, label, value, onChange, placeholder, type, autoComplete }) => (
+              <div key={id} className="experience-field">
+                <label htmlFor={id}>{label}</label>
+                <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} required
+                  autoComplete={autoComplete} placeholder={placeholder} />
+              </div>
+            ))}
+            <button type="submit" disabled={loading} className="experience-primary order-query-submit">
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+              {loading ? '正在查询…' : '查询订单'}
+            </button>
+            {error && <p role="alert" className="experience-alert"><AlertCircle size={15} />{error}</p>}
+          </form>
         </div>
 
-        <form onSubmit={handleSearch} className="space-y-4">
-          {[
-            { label: '订单号', value: orderNo, onChange: setOrderNo, placeholder: 'ZH20260920XXXXXX', type: 'text' },
-            { label: '下单邮箱或手机号', value: contact, onChange: setContact, placeholder: 'you@example.com', type: 'text' },
-            { label: '查询密码', value: password, onChange: setPassword, placeholder: '••••••', type: 'password' },
-          ].map(({ label, value, onChange, placeholder, type }) => (
-            <div key={label}>
-              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">{label}</label>
-              <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-                className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary font-mono" />
-            </div>
-          ))}
-          <button type="submit" disabled={loading}
-            className="btn-sheen w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover active:scale-[0.99] disabled:opacity-60">
-            {loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
-            {loading ? '查询中…' : '查询订单'}
-          </button>
-        </form>
+        <div ref={resultRef} className="order-results" aria-label="订单查询结果">
+          {order ? (
+            <>
+              <article className="experience-panel order-receipt" aria-label="订单详情">
+                <header className="order-receipt-header">
+                  <div className="min-w-0">
+                    <h2 className="experience-accent text-sm font-semibold">订单详情</h2>
+                    <p className="delivery-data mt-2 break-all text-xl font-semibold text-foreground">{order.id}</p>
+                  </div>
+                  <span className="order-state" data-status={order.status}>{orderStatusLabel(order)}</span>
+                </header>
+                <dl className="order-receipt-meta">
+                  <div><dt>商品</dt><dd>{String(snapshot?.title ?? '—')}</dd></div>
+                  <div><dt>{unitPrice === null ? '数量' : '数量 × 单价'}</dt>
+                    <dd className="delivery-data">{order.quantity}{unitPrice !== null && ` × ¥${unitPrice.toFixed(2)}`}</dd></div>
+                  <div><dt>支付方式</dt><dd>{channel ? PAYMENT_LABEL[channel] ?? channel : '尚未选择'}</dd></div>
+                  <div><dt>订单金额</dt><dd className="order-amount delivery-data">¥{Number(order.amount).toFixed(2)}</dd></div>
+                  {verifiedContact && <div><dt>下单联系方式</dt><dd className="break-all">{verifiedContact}</dd></div>}
+                  <div><dt>下单时间</dt><dd className="delivery-data">{formatOrderTime(order.created_at)}</dd></div>
+                  {order.confirmed_at && <div><dt>到账时间</dt><dd className="delivery-data">{formatOrderTime(order.confirmed_at)}</dd></div>}
+                </dl>
+                <footer className="order-receipt-actions">
+                  <button type="button" className="experience-quiet" onClick={() => void copyValue(order.id, '订单号')}><Clipboard size={14} />复制订单号</button>
+                  <Link to="/faq" className="experience-quiet">售后帮助 <ArrowUpRight size={14} /></Link>
+                </footer>
+              </article>
 
-        {error && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-danger/30 bg-danger/5 p-4">
-            <AlertCircle size={16} className="shrink-0 mt-0.5 text-danger" />
-            <p className="text-sm text-danger">{error}</p>
-          </div>
-        )}
-
-        {order && (
-          <div className="mt-6 space-y-4">
-            {/* Status */}
-            <div className="rounded-xl border border-border bg-card p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">订单号</span>
-                <span className="font-mono text-sm text-foreground">{order.id}</span>
-              </div>
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">状态</span>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_LABEL[order.status]?.cls ?? ''}`}>
-                  {orderStatusLabel(order)}
-                </span>
-              </div>
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">商品</span>
-                <span className="text-sm text-foreground">{String((order.product_snapshot as Record<string, unknown>).title ?? '')} × {order.quantity}</span>
-              </div>
-              <div className="mt-3 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">金额</span>
-                <span className="price-tag text-base"><span className="currency">¥</span>{Number(order.amount).toFixed(2)}</span>
-              </div>
-            </div>
-
-            {!!order.customer_messages?.length && (
-              <section className="rounded-xl border border-border bg-card p-4">
-                <h2 className="font-semibold">商家留言</h2>
-                <ul className="mt-2 space-y-3">
-                  {order.customer_messages.map((message, i) => (
-                    <li key={i}>
-                      <time className="text-xs text-muted-foreground">{new Date(message.at).toLocaleString('zh-CN')}</time>
-                      <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {isDelivered(order) && order.delivery_text && (
-              <section className="rounded-xl border border-border bg-card p-4">
-                <h2 className="font-semibold">交付内容</h2>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{order.delivery_text}</p>
-              </section>
-            )}
-
-            {/* Card secret */}
-            {isDelivered(order) && order.card_secret && (
-              <DeliveryPanel
-                orderId={order.id}
-                cardSecret={order.card_secret}
-                redeemUrl={(order.product_snapshot as Record<string, unknown>).redeem_url ? String((order.product_snapshot as Record<string, unknown>).redeem_url) : null}
-              />
-            )}
-
-            {awaitingPayment && (
-              <div className="rounded-xl border border-warning/30 bg-warning/5 p-4">
-                <p className="text-sm text-warning">{order.payment_method
-                  ? '暂未核实到账。如果已经付款，请勿重复支付。'
-                  : '订单正在等待付款。'}</p>
+              {awaitingPayment && <div className="experience-panel order-progress">
+                <p>{order.payment_method ? '暂未核实到账。如果已经付款，请勿重复支付。' : '订单正在等待付款。'}</p>
                 {order.expires_at && <PayCountdownBar expiresAt={order.expires_at} />}
-              </div>
-            )}
+              </div>}
+              {awaitingDelivery && <p className="experience-panel order-progress">付款已确认。完成交付后，内容会显示在这里。</p>}
+              {order.status === 'closed' && <p className="experience-panel order-progress">{closeReasonText(order.close_reason)}</p>}
 
-            {awaitingDelivery && (
-              <p className="rounded-xl border border-info/30 bg-info/5 p-4 text-sm text-info">付款已确认。完成交付后，内容会显示在这里。</p>
-            )}
+              {isDelivered(order) && <OrderDelivery key={order.id} orderId={order.id} text={order.delivery_text}
+                card={order.card_secret} redeemUrl={typeof snapshot?.redeem_url === 'string' ? snapshot.redeem_url : null} />}
 
-            {order.status === 'closed' && (
-              <div className="rounded-xl border border-border bg-surface-2/60 p-4">
-                <p className="text-sm text-muted-foreground">{closeReasonText(order.close_reason)}</p>
-              </div>
-            )}
-
-            {/* Timeline */}
-            {order.timeline && order.timeline.length > 0 && (
-              <div className="rounded-xl border border-border bg-card p-5">
-                <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">订单时间线</p>
-                <ul className="space-y-3">
-                  {order.timeline.map((t, i) => (
-                    <li key={i} className="flex items-start gap-3">
-                      <div className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                      <div>
-                        <p className="text-sm text-foreground">{t.label}</p>
-                        <p className="text-[11px] text-muted-foreground">{new Date(t.at).toLocaleString('zh-CN')}</p>
-                      </div>
+              {!!order.customer_messages?.length && <section className="experience-panel">
+                <h2 className="experience-title"><MessagesSquare size={17} />商家留言</h2>
+                <ul className="mt-3 space-y-3">
+                  {order.customer_messages.map((message, i) => (
+                    <li key={i} className="order-message">
+                      <time className="delivery-data text-xs text-muted-foreground">{formatOrderTime(message.at)}</time>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm">{message.body}</p>
                     </li>
                   ))}
                 </ul>
-              </div>
-            )}
-          </div>
-        )}
+              </section>}
+
+              {!!order.timeline?.length && <section className="experience-panel">
+                <h2 className="experience-title"><Activity size={17} />订单轨迹</h2>
+                <ol className="order-timeline">
+                  {order.timeline.map((event, i) => (
+                    <li key={`${event.at}-${i}`}>
+                      <span className="order-timeline-node" aria-hidden="true" />
+                      <p>{event.label}</p>
+                      <time className="delivery-data">{formatOrderTime(event.at)}</time>
+                    </li>
+                  ))}
+                </ol>
+              </section>}
+            </>
+          ) : (
+            <aside className="experience-panel order-query-empty">
+              <PackageCheck size={34} aria-hidden="true" />
+              <h2>订单详情</h2>
+              <p>验证成功后，这里会显示订单状态、交付内容和订单轨迹。</p>
+            </aside>
+          )}
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

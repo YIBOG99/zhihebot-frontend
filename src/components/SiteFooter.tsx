@@ -45,7 +45,7 @@ const FOOTER_LINKS = [
 export function SiteFooter() {
   const brandName = useBrandName();
   return (
-    <footer className="border-t border-border bg-surface/80 backdrop-blur-sm mt-20">
+    <footer className="border-t border-border bg-surface/80 backdrop-blur-sm mt-20 store-footer">
       <div className="hr-glow -mt-px" />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">

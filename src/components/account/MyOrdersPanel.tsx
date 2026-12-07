@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import type { OrderRow } from '@/lib/types';
 import { isAwaitingPayment, isDelivered, orderStatusLabel } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
-import { DeliveryPanel } from '@/components/DeliveryPanel';
+import { OrderDelivery } from '@/components/OrderDelivery';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
 import { lockedZpayChannel } from '@/lib/zpay';
 import { callOrderRpc } from '@/lib/queries';
@@ -161,16 +161,9 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                     <div><dt className="inline text-muted-foreground">订单金额 </dt><dd className="inline">¥{Number(o.amount).toFixed(2)}</dd></div>
                     <div><dt className="inline text-muted-foreground">订单状态 </dt><dd className="inline">{o.status === 'paid_pending_delivery' ? '已收款，待交付' : st.label}</dd></div>
                   </dl>
-                  {isDelivered(o) && o.delivery_text && (
-                    <section className="mt-3 rounded-lg bg-surface p-3">
-                      <h3 className="font-semibold">交付内容</h3>
-                      <p className="mt-2 whitespace-pre-wrap break-words">{o.delivery_text}</p>
-                    </section>
-                  )}
-                  {isDelivered(o) && o.card_secret && (
-                    <div className="mt-3">
-                      <DeliveryPanel orderId={o.id} cardSecret={o.card_secret} redeemUrl={typeof snap.redeem_url === 'string' && /^https?:\/\//i.test(snap.redeem_url) ? snap.redeem_url : null} />
-                    </div>
+                  {isDelivered(o) && (
+                    <OrderDelivery orderId={o.id} text={o.delivery_text} card={o.card_secret}
+                      redeemUrl={typeof snap.redeem_url === 'string' ? snap.redeem_url : null} />
                   )}
                 </details>
               </li>

@@ -4,18 +4,19 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Copy, Check, ShieldAlert, FileText, Table2, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
+import { getWebUrl } from '@/lib/channel-launch';
 
 interface Props {
   orderId: string;
   cardSecret: string;
-  /** 保留旧订单快照参数兼容性；自助充值入口统一指向官方指定网址 */
+  /** 当前订单快照的兑换地址。 */
   redeemUrl?: string | null;
 }
 
 const DEFAULT_REDEEM_URL = 'https://chongzhigpt.cc/';
 
 /** 兼容微信内置浏览器等 clipboard API 受限环境的复制兜底 */
-async function copyText(text: string): Promise<boolean> {
+export async function copyDeliveryText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -55,11 +56,10 @@ export function DeliveryPanel({ orderId, cardSecret, redeemUrl }: Props) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   // 一单多卡按换行拆分；当前自动发货为一单一卡，逻辑天然兼容未来扩展
   const cards = cardSecret.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  // 商家指定的统一自助充值网站，确保每笔订单都显示同一个明确入口。
-  const effectiveRedeemUrl = DEFAULT_REDEEM_URL;
+  const effectiveRedeemUrl = getWebUrl(redeemUrl ?? undefined) ?? DEFAULT_REDEEM_URL;
 
   async function doCopy(key: string, text: string, label: string) {
-    const ok = await copyText(text);
+    const ok = await copyDeliveryText(text);
     if (ok) {
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 2000);
@@ -72,8 +72,8 @@ export function DeliveryPanel({ orderId, cardSecret, redeemUrl }: Props) {
   const allCards = cards.join('\n');
 
   return (
-    <div className="rounded-xl border border-primary/30 bg-card p-5">
-      <p className="mb-4 text-sm font-bold text-foreground">交付内容</p>
+    <section className="experience-panel delivery-panel" aria-label="卡密交付">
+      <h3 className="experience-title mb-4"><ShieldAlert size={17} /> 卡密交付</h3>
 
       {/* 操作按钮组 */}
       <div className="mb-4 flex flex-wrap gap-2">
@@ -98,7 +98,7 @@ export function DeliveryPanel({ orderId, cardSecret, redeemUrl }: Props) {
         {cards.map((c, i) => (
           <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-background px-3.5 py-3">
             {cards.length > 1 && <span className="shrink-0 text-xs font-bold text-muted-foreground">#{i + 1}</span>}
-            <code className="flex-1 break-all font-mono text-sm font-semibold tracking-wide text-foreground">{c}</code>
+            <code className="delivery-data min-w-0 flex-1 break-all text-sm text-foreground">{c}</code>
             <button onClick={() => doCopy(`card${i}`, c, '卡密')} title="复制该卡密"
               className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
               {copiedKey === `card${i}` ? <Check size={15} className="text-success" /> : <Copy size={15} />}
@@ -115,7 +115,7 @@ export function DeliveryPanel({ orderId, cardSecret, redeemUrl }: Props) {
           href={effectiveRedeemUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="break-all font-mono text-sm font-semibold text-primary underline-offset-4 hover:underline"
+          className="delivery-data break-all text-sm font-semibold text-primary underline-offset-4 hover:underline"
         >
           {effectiveRedeemUrl}
         </a>
@@ -144,6 +144,6 @@ export function DeliveryPanel({ orderId, cardSecret, redeemUrl }: Props) {
         自助充值网站与卡密 · 请妥善保管，避免泄露。
       </p>
       <Link to="/tutorials" className="mt-2 inline-block text-xs text-primary hover:underline">不知道怎么用？查看激活教程 →</Link>
-    </div>
+    </section>
   );
 }

@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
-import { isAwaitingPayment, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
+import { isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
+import { OrderDelivery } from '@/components/OrderDelivery';
 import { OrderCustomerActions } from '@/components/admin/OrderCustomerActions';
 import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
@@ -634,7 +635,8 @@ function OrdersTab() {
                 </div>
                 {pendingCloseId === o.id && <p role="status" className="mt-2 text-xs text-warning">关闭会停止后续自动发货。已收款项如需退回，请另行处理退款。</p>}
                 <OrderCustomerActions order={o} reload={load} />
-                {o.card_secret && <p className="mt-2 font-mono text-xs text-success break-all">凭证：{o.card_secret}</p>}
+                {isDelivered(o) && <OrderDelivery orderId={o.id} text={o.delivery_text} card={o.card_secret}
+                  redeemUrl={typeof snap.redeem_url === 'string' ? snap.redeem_url : null} />}
                 {/* 行内历史订单面板：确认无误再拉黑（不使用浮层——微信浏览器里 Dialog 点击不可靠） */}
                 {historyKey === histKeyOf(o) && (
                   <div className="mt-3 rounded-lg border border-border bg-surface-2/60 p-3">
