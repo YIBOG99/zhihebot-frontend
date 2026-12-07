@@ -3,9 +3,14 @@ export interface Category {
   slug: string; name: string; description: string | null; sort_order: number;
 }
 export type ProductImageSection = 'tips' | 'risk' | 'official' | 'support';
+export interface ProductDetailBlock { kind: 'text' | 'image'; value: string }
+export type ProductDetailDraftBlock = ProductDetailBlock & { id: string };
+export type ProductDetailImages = Partial<Record<ProductImageSection, string>> & {
+  blocks?: Partial<Record<ProductImageSection, ProductDetailBlock[]>>;
+};
 
 export interface Product {
-  detail_images?: Partial<Record<ProductImageSection, string>>;
+  detail_images?: ProductDetailImages;
   fulfillment_mode?: 'card' | 'text'; email_delivery?: boolean;
   id: string; category_slug: string | null; badge: string | null;
   title: string; subtitle: string | null; price: number; original_price: number | null;
@@ -74,7 +79,7 @@ export interface ProfileRow {
 
 /** 商品编辑表单态：所有字段以字符串承载，保存时再转回 Product 的行类型 */
 export interface ProductDraft {
-  detail_images: Partial<Record<ProductImageSection, string>>;
+  detail_blocks: Record<ProductImageSection, ProductDetailDraftBlock[]>;
   fulfillment_mode: 'card' | 'text'; email_delivery: boolean;
   id: string;
   category_slug: string;
@@ -88,13 +93,9 @@ export interface ProductDraft {
   stock_level: 'many' | 'some' | 'few';
   sold_base: string;
   tips_title: string;
-  tips_body: string;
   risk_title: string;
-  risk_body: string;
   official_title: string;
-  official_body: string;
   support_title: string;
-  support_body: string;
   faq: { q: string; a: string }[];
   payment_methods: string[];
   is_active: boolean;

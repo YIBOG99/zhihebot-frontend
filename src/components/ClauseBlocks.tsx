@@ -1,21 +1,24 @@
 import { Info, AlertTriangle, ShieldAlert, Headphones } from 'lucide-react';
 import { getWebUrl } from '@/lib/channel-launch';
+import { readProductDetailBlocks } from '@/lib/product-detail-blocks';
 import type { Product } from '@/lib/types';
 
 const BLOCKS = [
-  { key: 'tips',    icon: Info,          cls: 'tips',    titleKey: 'tips_title' as const,    bodyKey: 'tips_body' as const },
-  { key: 'risk',    icon: AlertTriangle, cls: 'risk',    titleKey: 'risk_title' as const,    bodyKey: 'risk_body' as const },
-  { key: 'official',icon: ShieldAlert,   cls: 'official',titleKey: 'official_title' as const,bodyKey: 'official_body' as const },
-  { key: 'support', icon: Headphones,    cls: 'support', titleKey: 'support_title' as const, bodyKey: 'support_body' as const },
+  { key: 'tips',    icon: Info,          cls: 'tips',    titleKey: 'tips_title' as const },
+  { key: 'risk',    icon: AlertTriangle, cls: 'risk',    titleKey: 'risk_title' as const },
+  { key: 'official',icon: ShieldAlert,   cls: 'official',titleKey: 'official_title' as const },
+  { key: 'support', icon: Headphones,    cls: 'support', titleKey: 'support_title' as const },
 ] as const;
 
 export function ClauseBlocks({ product }: { product: Product }) {
   return (
     <div className="space-y-4">
-      {BLOCKS.map(({ key, icon: Icon, cls, titleKey, bodyKey }) => {
-        const body = product[bodyKey];
-        const image = getWebUrl(product.detail_images?.[key]);
-        if (!body && !image) return null;
+      {BLOCKS.map(({ key, icon: Icon, cls, titleKey }) => {
+        const blocks = readProductDetailBlocks(product, key).flatMap(block => {
+          const value = block.kind === 'image' ? getWebUrl(block.value) : block.value.trim();
+          return value ? [{ ...block, value }] : [];
+        });
+        if (!blocks.length) return null;
         return (
           <div key={cls} className={`clause-block ${cls}`}>
             <div className="mb-2 flex items-center gap-2.5">
@@ -26,10 +29,13 @@ export function ClauseBlocks({ product }: { product: Product }) {
                 {product[titleKey]}
               </span>
             </div>
-            {body && <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">{body}</p>}
-            {image && <figure className="product-media mt-3">
-              <img src={image} alt={product[titleKey] || '商品说明图片'} loading="lazy" decoding="async" className="block h-auto max-w-full" />
-            </figure>}
+            <div className="space-y-3">
+              {blocks.map(({ kind, value }, index) => kind === 'text'
+                ? <p key={index} className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">{value}</p>
+                : <figure key={index} className="product-media">
+                  <img src={value} alt={`${product[titleKey] || '商品说明'}图片 ${index + 1}`} loading="lazy" decoding="async" className="block h-auto max-w-full" />
+                </figure>)}
+            </div>
           </div>
         );
       })}

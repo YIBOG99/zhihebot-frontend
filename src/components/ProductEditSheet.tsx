@@ -1,3 +1,5 @@
+import { ProductDetailBlockEditor } from '@/components/ProductDetailBlockEditor';
+import { productDetailSections } from '@/lib/product-detail-blocks';
 // 商品编辑/新增抽屉：分组覆盖 products 全部可编辑字段，保存走 RLS admins_write_products
 import { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
@@ -118,7 +120,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, prod
   }
 
   return (
-    <Sheet open={open} onOpenChange={(v) => { if (!saving) onOpenChange(v); }}>
+    <Sheet open={open} onOpenChange={(v) => { if (!saving && !imageUploadInProgress) onOpenChange(v); }}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto border-border bg-surface p-0 sm:max-w-xl">
         <SheetHeader className="sticky top-0 z-10 border-b border-border bg-surface/95 px-6 py-4 backdrop-blur">
           <SheetTitle className="text-base text-foreground">{isNew ? '新增商品' : `编辑 · ${d.title || d.id}`}</SheetTitle>
@@ -274,19 +276,17 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, prod
           </Group>
 
           <Group title="详情页图文">
-            {([
-              ['tips', '商品详情'], ['risk', '使用说明'], ['official', '风险提示'], ['support', '售后说明'],
-            ] as const).map(([prefix, def]) => (
-              <div key={prefix} className="space-y-1.5">
-                <input className={fieldCls} value={d[`${prefix}_title` as 'tips_title']} onChange={(e) => set(`${prefix}_title` as 'tips_title', e.target.value)} placeholder={`${def}标题`} />
-                <textarea rows={3} className={`${fieldCls} resize-none`} value={d[`${prefix}_body` as 'tips_body']}
-                  onChange={(e) => set(`${prefix}_body` as 'tips_body', e.target.value)} placeholder={`${def}正文，可多行`} />
-                <label className={labelCls}>{def}图片</label>
-                <ImageUploadField value={d.detail_images[prefix] ?? ''}
-                  onUploadingChange={(pending) => setUploading((previous) => ({ ...previous, [prefix]: pending }))}
-                  onChange={(value) => setD((previous) => previous && ({
-                    ...previous, detail_images: { ...previous.detail_images, [prefix]: value },
+            {productDetailSections.map(([section, label]) => (
+              <div key={section} className="space-y-2 border-b border-border/60 pb-4 last:border-0 last:pb-0">
+                <label className={labelCls} htmlFor={`product-detail-${section}`}>{label}标题</label>
+                <input id={`product-detail-${section}`} className={fieldCls} value={d[`${section}_title`]}
+                  onChange={event => set(`${section}_title`, event.target.value)} />
+                <ProductDetailBlockEditor label={label} blocks={d.detail_blocks[section]} uploading={uploading}
+                  onUploadingChange={(id, pending) => setUploading(previous => ({ ...previous, [id]: pending }))}
+                  onChange={update => setD(previous => previous && ({
+                    ...previous, detail_blocks: { ...previous.detail_blocks, [section]: update(previous.detail_blocks[section]) },
                   }))} />
+                {err(`detail_${section}`)}
               </div>
             ))}
           </Group>
@@ -349,7 +349,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, prod
 
         {/* 底部操作条：移动端常驻可见 */}
         <div className="sticky bottom-0 flex items-center justify-end gap-3 border-t border-border bg-surface/95 px-6 py-4 backdrop-blur">
-          <button type="button" onClick={() => !saving && onOpenChange(false)}
+          <button type="button" disabled={saving || imageUploadInProgress} onClick={() => onOpenChange(false)}
             className="rounded-lg border border-border px-5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
             取消
           </button>

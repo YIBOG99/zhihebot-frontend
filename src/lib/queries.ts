@@ -1,3 +1,5 @@
+import { getWebUrl } from './channel-launch';
+import { draftProductDetailBlocks, encodeProductDetailBlocks } from './product-detail-blocks';
 import { STORE_SUPPORT_CONTENT } from './store-support-content';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseUrl, projectUrlId, supabaseConfigured } from '@/supabase/client';
@@ -72,7 +74,7 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
   return {
     id: str(p.id),
-    detail_images: (p.detail_images as ProductDraft['detail_images']) ?? {},
+    detail_blocks: draftProductDetailBlocks(p),
     category_slug: str(p.category_slug),
     badge: str(p.badge),
     title: str(p.title),
@@ -85,10 +87,10 @@ export function toProductDraft(p: Record<string, unknown>): ProductDraft {
     email_delivery: p.email_delivery === true,
     stock_level: (p.stock_level === 'some' || p.stock_level === 'few' ? p.stock_level : 'many') as ProductDraft['stock_level'],
     sold_base: str(p.sold_base ?? 0),
-    tips_title: str(p.tips_title), tips_body: str(p.tips_body),
-    risk_title: str(p.risk_title), risk_body: str(p.risk_body),
-    official_title: str(p.official_title), official_body: str(p.official_body),
-    support_title: str(p.support_title), support_body: str(p.support_body),
+    tips_title: str(p.tips_title),
+    risk_title: str(p.risk_title),
+    official_title: str(p.official_title),
+    support_title: str(p.support_title),
     faq: Array.isArray(p.faq) ? (p.faq as { q: string; a: string }[]).map((x) => ({ q: str(x?.q), a: str(x?.a) })) : [],
     payment_methods: Array.isArray(p.payment_methods) ? (p.payment_methods as string[]) : [],
     is_active: p.is_active !== false,
@@ -138,6 +140,11 @@ export function validateProductDraft(d: ProductDraft): Record<string, string> {
     const cc = Number(d.commission_cap);
     if (!Number.isFinite(cc) || cc <= 0) e.commission_cap = '单笔封顶需为大于 0 的数字';
   }
+  for (const [section, blocks] of Object.entries(d.detail_blocks)) {
+    if (blocks.some(block => block.kind === 'image' && block.value.trim() && !getWebUrl(block.value))) {
+      e[`detail_${section}`] = '请修正图片链接后再保存';
+    }
+  }
   d.faq.forEach((f, i) => {
     if (!f.q.trim() || !f.a.trim()) e[`faq_${i}`] = `第 ${i + 1} 条问答不能留空`;
   });
@@ -151,7 +158,7 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
     category_slug: nz(d.category_slug),
     badge: nz(d.badge),
     title: d.title.trim(),
-    detail_images: d.detail_images,
+    ...encodeProductDetailBlocks(d.detail_blocks),
     subtitle: nz(d.subtitle),
     price: Number(d.price),
     original_price: nz(d.original_price) === null ? null : Number(d.original_price),
@@ -160,13 +167,9 @@ export function draftToPayload(d: ProductDraft): Record<string, unknown> {
     stock_level: d.stock_level,
     sold_base: Number(d.sold_base) || 0,
     tips_title: d.tips_title.trim() || '商品详情',
-    tips_body: nz(d.tips_body),
     risk_title: d.risk_title.trim() || '使用提醒',
-    risk_body: nz(d.risk_body),
     official_title: d.official_title.trim() || '风险说明',
-    official_body: nz(d.official_body),
     support_title: d.support_title.trim() || '常见问题',
-    support_body: nz(d.support_body),
     faq: d.faq.filter((f) => f.q.trim() && f.a.trim()).map((f) => ({ q: f.q.trim(), a: f.a.trim() })),
     payment_methods: d.payment_methods,
     is_active: d.is_active,
