@@ -1,3 +1,4 @@
+import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -30,6 +31,7 @@ import { PAYMENT_LABEL } from '@/lib/pay-channels';
 const TABS = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'orders', label: '订单管理', icon: ShoppingCart },
+  { id: 'delivery-mail', label: '邮件发货', icon: Mail },
   { id: 'products', label: '商品管理', icon: Package },
   { id: 'cards', label: '卡密库', icon: KeyRound },
   { id: 'blocklist', label: '黑名单', icon: Ban },
@@ -55,7 +57,7 @@ export function AdminPage() {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="admin-glass min-h-screen bg-background">
       <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <nav aria-label="后台导航" className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap py-3 sm:gap-4">
@@ -74,6 +76,7 @@ export function AdminPage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
         {tab === 'overview' && <OverviewTab />}
         {tab === 'orders' && <OrdersTab />}
+        {tab === 'delivery-mail' && <DeliveryMailPanel />}
         {tab === 'products' && <ProductsTab />}
         {tab === 'cards' && <CardsTab />}
         {tab === 'blocklist' && <BlocklistPanel />}

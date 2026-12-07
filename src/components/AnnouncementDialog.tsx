@@ -136,7 +136,7 @@ function HomeAnnouncement() {
     <>
       {open && (
         <div className="announcement-backdrop fixed inset-0 z-[100] grid place-items-center bg-[#080b16]/85 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="home-announcement-title">
-          <div className="quantum-notice announcement-panel" tabIndex={-1}>
+          <div className="quantum-notice announcement-panel notice-refraction" tabIndex={-1}>
             <header className="announcement-header">
               <div className="announcement-logo">
                 {logo ? <img src={logo} alt="" className="h-12 w-12 rounded-xl object-contain" /> : <BrandLogo size={48} rounded="lg" />}

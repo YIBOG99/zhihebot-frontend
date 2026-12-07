@@ -26,6 +26,17 @@ export function StoreReport() {
       return data;
     },
   });
+  const funnelQuery = useQuery({
+    queryKey: ['admin-order-funnel', start, end],
+    enabled: valid,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_order_funnel', { _start: start, _end: end });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const funnel = funnelQuery.data;
   const data = valid ? report.data : undefined;
   const days = data?.days ?? [];
   const channels = data?.channels ?? [];
@@ -53,6 +64,25 @@ export function StoreReport() {
               <div className="home-stat" key={label}><dt>{label}</dt><dd>{value}</dd></div>
             ))}
           </dl>
+          <section className="rounded-2xl border border-border bg-input/60 p-4">
+            <h3 className="text-sm font-semibold">订单漏斗</h3>
+            {funnel ? <>
+              <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  ['下单', funnel.created], ['确认收款', funnel.paid], ['完成交付', funnel.fulfilled], ['未付款关闭', funnel.closed_unpaid],
+                ].map(([label, value]) => <div key={label} className="home-stat"><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+              <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  ['下单付款率', funnel.created ? `${(100 * funnel.paid / funnel.created).toFixed(1)}%` : '—'],
+                  ['付款交付率', funnel.paid ? `${(100 * funnel.fulfilled / funnel.paid).toFixed(1)}%` : '—'],
+                  ['平均实付', funnel.average_ticket === null ? '—' : `¥${formatYuan(funnel.average_ticket)}`],
+                  ['付款耗时中位数', funnel.median_payment_seconds === null ? '—' : `${(funnel.median_payment_seconds / 60).toFixed(1)} 分钟`],
+                ].map(([label, value]) => <div key={label} className="home-stat"><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+              <p className="mt-3 text-xs text-muted-foreground">按下单日期统计该批订单的当前进度，排除钱包充值。</p>
+            </> : <p className="mt-2 text-xs text-muted-foreground">{funnelQuery.isError ? '订单漏斗暂时无法加载。' : '正在统计订单漏斗…'}</p>}
+          </section>
           <div className="flex gap-2">
             {(['amount', 'visits'] as const).map((type) => <button key={type} type="button" aria-pressed={metric === type}
               className="spec-chip aria-pressed:border-primary" onClick={() => setMetric(type)}>{type === 'amount' ? '营业额趋势' : '访客趋势'}</button>)}

@@ -54,23 +54,26 @@ function deliveryMailReady(env) {
 }
 
 async function sendDeliveryEmails(db,env) {
- const rows=await db("rpc/claim_delivery_emails_v2",{});
+ const rows=await db("rpc/claim_delivery_emails_v3",{});
  await Promise.all(rows.map(async (job)=>{
-  let sent=false;
+  let providerId=null;
+  let failure="SEND_ERROR";
   try {
-   const response=await fetch("https://api.resend.com/emails",{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
-    headers:{Authorization:"Bearer "+env.RESEND_API_KEY.trim(),"Content-Type":"application/json","Idempotency-Key":"order-delivery/"+job.order_id},
+   const suffix=job.generation ? "/resend-"+job.generation : "";
+   const response=await readJson("https://api.resend.com/emails",{
+    method:"POST",
+    headers:{Authorization:"Bearer "+env.RESEND_API_KEY.trim(),"Content-Type":"application/json","Idempotency-Key":"order-delivery/"+job.order_id+suffix},
     body:JSON.stringify({
      from:env.RESEND_FROM.trim(),to:[job.recipient],...deliveryEmail(job),
     }),
    });
-   sent=response.ok && typeof (await response.json()).id==="string";
-   if(!sent)console.warn("Resend delivery deferred",response.status);
-  }catch {
-   console.warn("Resend delivery deferred");
+   if(response.ok && typeof response.data?.id==="string")providerId=response.data.id;
+   else failure=response.ok?"INVALID_RESPONSE":"HTTP_"+response.status;
+  }catch(error) {
+   if(error?.name==="AbortError")failure="TIMEOUT";
   }
-  await db("rpc/complete_delivery_email",{_order_id:job.order_id,_lease:job.lease,_sent:sent});
+  await db("rpc/complete_delivery_email_v3",{_order_id:job.order_id,_lease:job.lease,
+    _generation:job.generation,_provider_id:providerId,_error:providerId?null:failure});
  }));
 }
 
@@ -141,7 +144,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"detail-footer-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"delivery-console-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

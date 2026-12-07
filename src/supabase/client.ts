@@ -22,6 +22,15 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      admin_delivery_email_rows: { Args: { _search: string }; Returns: {
+        order_id: string; title: string | null; recipient: string | null; state: string; sent_at: string | null;
+        provider_id: string | null; last_error: string | null; attempts: number; can_resend: boolean;
+      }[] };
+      admin_requeue_delivery_email: { Args: { _order_id: string }; Returns: boolean };
+      admin_order_funnel: { Args: { _start: string; _end: string }; Returns: {
+        created: number; paid: number; fulfilled: number; closed_unpaid: number;
+        average_ticket: number | null; median_payment_seconds: number | null;
+      } };
       create_wallet_recharge: { Args: { _amount: number }; Returns: string };
       admin_save_product_catalog: { Args: { _id: string; _payload: Json; _create: boolean; _mode: string; _body: string; _email: boolean; _children: string[] | null }; Returns: undefined };
       admin_store_report: { Args: { _start: string; _end: string }; Returns: {
