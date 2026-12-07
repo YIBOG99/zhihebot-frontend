@@ -2,19 +2,17 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingPayment, isDelivered } from '@/lib/order-status';
+import { customerOperation } from '@/lib/customer-operation';
 import { supabase } from '@/supabase/client';
 import type { OrderRow, ProfileRow } from '@/lib/types';
 
-/** 当前账号的订单列表（RLS 已限制只能读自己的行） */
+/** 当前账号的订单列表由 Worker 校验访问权限 */
 export function useMyOrders(userId: string | null) {
   const query = useQuery({
     queryKey: ['my-orders', userId],
     enabled: !!userId,
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.from('orders').select('*')
-        .eq('user_id', userId!).order('created_at', { ascending: false }).abortSignal(signal);
-      if (error) throw error;
-      return (data ?? []) as OrderRow[];
+      return customerOperation<OrderRow[]>('orders', {}, signal);
     },
     refetchInterval: (query) => query.state.data?.some((order) =>
       order.status === 'paid_pending_delivery' || (order.status === 'pending_payment' && order.payment_method?.startsWith('zpay_')),

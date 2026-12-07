@@ -1,8 +1,9 @@
+import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/components/admin/CustomerSecurityPanels';
 import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard } from 'lucide-react';
+import { Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -30,6 +31,8 @@ import { PAYMENT_LABEL } from '@/lib/pay-channels';
 
 const TABS = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
+  { id: 'customers', label: '客户关系', icon: Users },
+  { id: 'reconciliation', label: '资金巡账', icon: Landmark },
   { id: 'orders', label: '订单管理', icon: ShoppingCart },
   { id: 'delivery-mail', label: '邮件发货', icon: Mail },
   { id: 'products', label: '商品管理', icon: Package },
@@ -60,7 +63,7 @@ export function AdminPage() {
     <div className="admin-glass min-h-screen bg-background">
       <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <nav aria-label="后台导航" className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap py-3 sm:gap-4">
+          <nav aria-label="后台导航" className="flex min-w-0 flex-wrap items-center gap-1.5 py-3 sm:gap-2">
             <span className="shrink-0 text-sm font-bold text-foreground">智核 · 后台</span>
             {TABS.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
@@ -79,7 +82,9 @@ export function AdminPage() {
         {tab === 'delivery-mail' && <DeliveryMailPanel />}
         {tab === 'products' && <ProductsTab />}
         {tab === 'cards' && <CardsTab />}
-        {tab === 'blocklist' && <BlocklistPanel />}
+        {tab === 'blocklist' && <div className="space-y-6"><IpBlockPanel /><BlocklistPanel /></div>}
+        {tab === 'customers' && <CustomerRelationsPanel />}
+        {tab === 'reconciliation' && <ReconciliationPanel />}
         {tab === 'ratelimit' && <RateLimitPanel />}
         {tab === 'payments' && <PaymentsTab />}
         {tab === 'settings' && <SettingsTab />}

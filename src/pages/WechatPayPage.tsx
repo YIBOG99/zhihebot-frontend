@@ -1,7 +1,7 @@
+import { ownOrder } from '@/lib/customer-operation';
 import { useState, useEffect } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { Copy, Check, MessageCircle, AlertCircle, ShieldCheck } from 'lucide-react';
-import { supabase } from '@/supabase/client';
 import { useSiteSettings } from '@/lib/queries';
 import { ExactAmountNotice } from '@/components/ExactAmountNotice';
 import { QrExpiryFrame } from '@/components/QrExpiryFrame';
@@ -51,13 +51,8 @@ export function WechatPayPage() {
     let alive = true;
     (async () => {
       try {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('expires_at,status')
-          .eq('id', orderNo)
-          .maybeSingle();
-        if (!alive || error || !data) return;
-        const row = data as unknown as OrderTimer;
+        const row = await ownOrder<OrderTimer>(orderNo);
+        if (!alive || !row) return;
         console.log('[WechatPay] order timer loaded', { orderNo, expires_at: row.expires_at, status: row.status });
         setExpiresAt(row.expires_at ?? null);
         if (row.status === 'closed' || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) {

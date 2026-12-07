@@ -13,6 +13,8 @@ const labelCls = 'mb-1.5 block text-xs font-semibold text-muted-foreground';
 export function BrandConfigCard() {
   const [cfg, setCfg] = useState<BrandingConfig>({});
   const [loading, setLoading] = useState(true);
+  const [lastLogo, setLastLogo] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const invalidate = useInvalidateSettings();
 
@@ -21,7 +23,7 @@ export function BrandConfigCard() {
     (async () => {
       try {
         const v = await readSiteSetting<BrandingConfig>('branding');
-        if (alive) setCfg(v ?? {});
+        if (alive) { setCfg(v ?? {}); setLastLogo(v?.logo_url?.trim() ?? ""); }
       } catch (e) {
         console.error('[BrandConfig] load failed:', e);
         if (alive) toast.error('品牌设置读取失败，请刷新重试');
@@ -35,13 +37,19 @@ export function BrandConfigCard() {
   async function save() {
     setSaving(true);
     try {
+      const logoUrl = (cfg.logo_url ?? '').trim();
+      const logoVersion = logoUrl === lastLogo ? (cfg.logo_version ?? '') : Date.now().toString(36);
       await patchSiteSetting('branding', {
-        logo_url: (cfg.logo_url ?? '').trim(),
+        browser_title: (cfg.browser_title ?? '').trim(),
+        logo_version: logoVersion,
+        logo_url: logoUrl,
         name: (cfg.name ?? '').trim(),
         tagline: (cfg.tagline ?? '').trim(),
       } as Record<string, unknown>);
+      setLastLogo(logoUrl);
+      setCfg(current => ({ ...current, logo_version: logoVersion }));
       invalidate();
-      toast.success('品牌设置已保存，全站 LOGO 与标签页图标立即同步');
+      toast.success('品牌设置已保存');
     } catch (e) {
       console.error('[BrandConfig] save failed:', e);
       toast.error(e instanceof Error ? e.message : '保存失败，请稍后再试');
@@ -77,12 +85,12 @@ export function BrandConfigCard() {
       <div className="space-y-4">
         <div>
           <label className={labelCls}>LOGO 图片</label>
-          <ImageUploadField value={cfg.logo_url ?? ''} onChange={(v) => setCfg((s) => ({ ...s, logo_url: v }))} />
+          <ImageUploadField purpose="brand" onUploadingChange={setUploading} value={cfg.logo_url ?? ''} onChange={(v) => setCfg((s) => ({ ...s, logo_url: v }))} />
           {!cfg.logo_url?.trim() && (
-            <p className="mt-2 text-[11px] text-warning">尚未上传 LOGO，全站暂用文字占位图标；上传后自动替换。</p>
+            <p className="mt-2 text-[11px] text-warning">未上传时使用站点默认 Logo。</p>
           )}
           <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-            建议使用<b className="text-foreground">正方形透明底 PNG</b>，尺寸不低于 200×200；过小的图在顶栏会发虚。支持 JPG/PNG/WebP，≤ 5 MB。
+            建议使用<b className="text-foreground">正方形 WebP 或透明 PNG</b>，尺寸不低于 200×200；过小的图在顶栏会发虚。支持 JPG/PNG/WebP，≤ 5 MB。
           </p>
         </div>
 
@@ -98,7 +106,13 @@ export function BrandConfigCard() {
         </div>
       </div>
 
-      <button onClick={save} disabled={saving}
+      <div className="mt-4">
+        <label htmlFor="browser-title" className={labelCls}>浏览器标签页标题</label>
+        <input id="browser-title" className={inputCls} maxLength={100} value={cfg.browser_title ?? ''}
+          onChange={(e) => setCfg((s) => ({ ...s, browser_title: e.target.value }))}
+          placeholder="智核商店 · 精选数字商品与数字权益" />
+      </div>
+      <button onClick={save} disabled={saving || uploading}
         className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60">
         {saving && <Loader2 size={14} className="animate-spin" />}
         {saving ? '保存中…' : '保存品牌设置'}

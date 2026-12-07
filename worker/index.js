@@ -1,3 +1,4 @@
+import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
 import { quickPayment } from "./quick-payment.js";
@@ -8,7 +9,7 @@ const PUBLIC_KEY="sb_publishable_1HtH7Bb4v-xrgZRsh_E40g_9ZenGg3q";
 const json=(body,status=200,extra={})=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...extra}});
 async function readJson(url,options) {
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),15000);
+ const timer=setTimeout(()=>controller.abort(),options.timeout ?? 15000);
  try {
   const response=await fetch(url,{...options,redirect:"manual",signal:controller.signal});
   return {status:response.status,ok:response.ok,data:response.ok?await response.json():null};
@@ -77,24 +78,65 @@ async function sendDeliveryEmails(db,env) {
  }));
 }
 
+async function readBody(request,limit) {
+ const reader=request.body?.getReader();
+ if(!reader)throw new SyntaxError();
+ const decoder=new TextDecoder();
+ let size=0;
+ let input="";
+ for(;;){
+  const {value,done}=await reader.read();
+  if(done)break;
+  size+=value.byteLength;
+  if(size>limit){await reader.cancel();throw new RangeError();}
+  input+=decoder.decode(value,{stream:true});
+ }
+ return JSON.parse(input+decoder.decode());
+}
+
+function clientIp(request) {
+ return request.cf ? request.headers.get("CF-Connecting-IP") : null;
+}
+
+async function blockedRequest(request,db,buyer) {
+ const ip=clientIp(request);
+ return !ip || await db("rpc/worker_store_access_blocked",{_ip:ip,_buyer:buyer});
+}
+
+async function customerOperation(request,env,operation) {
+ if(request.method!=="POST")return json({message:"请求方式无效"},405,{Allow:"POST"});
+ if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
+ try {
+  const input=await readBody(request,2048);
+  if(!input || typeof input!=="object")return json({message:"请检查请求信息"},400);
+  const validOrder=typeof input._order_id==="string" && input._order_id.length>0 && input._order_id.length<=80;
+  if(operation==="lookup" && (!validOrder || typeof input._contact!=="string" || input._contact.length>254 ||
+   typeof input._password_hash!=="string" || !/^[a-f0-9]{64}$/.test(input._password_hash)))
+   return json({message:"请检查查询信息"},400);
+  if((operation==="balance" || (operation==="orders" && input._order_id!=null)) && !validOrder)return json({message:"请检查订单号"},400);
+  if(operation==="recharge" && (typeof input._amount!=="number" || input._amount<1 || input._amount>9999))
+   return json({message:"请检查充值金额"},400);
+  const buyer=await userId(request);
+  if(!buyer && (operation!=="lookup" || request.headers.has("Authorization")))
+   return json({message:"请重新登录"},401);
+  const result=await database(env)("rpc/worker_customer_operation",{
+   _operation:operation,_ip:clientIp(request),_buyer:buyer,_input:input,
+  });
+  if(result?.blocked)return json({message:"当前访问暂不可用，请联系客服"},403);
+  if(result?.error)return json({message:result.error},422);
+  return json(result);
+ }catch(error){
+  if(error instanceof SyntaxError || error instanceof RangeError)return json({message:"请检查请求信息"},400);
+  return json({message:"服务暂不可用，请稍后重试"},503);
+ }
+}
+
 async function createOrder(request,env,ctx) {
  if(request.method!=="POST")return json({message:"请求方式无效"},405,{Allow:"POST"});
  if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
  if(!env.SUPABASE_SERVICE_ROLE_KEY?.trim())return json({message:"下单服务暂不可用"},503);
  try {
-  const reader=request.body?.getReader();
-  let size=0;
-  const decoder=new TextDecoder();
-  let input="";
-  if(!reader)return json({message:"请检查下单信息"},400);
-  for(;;){
-   const {value,done}=await reader.read();
-   if(done)break;
-   size+=value.byteLength;
-   if(size>8192){await reader.cancel();return json({message:"下单信息过长"},413);}
-   input+=decoder.decode(value,{stream:true});
-  }
-  const body=JSON.parse(input+decoder.decode());
+  const body=await readBody(request,8192);
   const textFields=["_id","_product_id","_email","_phone","_lookup_hash","_note","_coupon"];
   if(!body||!Number.isInteger(body._quantity)||!Number.isFinite(body._amount)||
     textFields.some((field)=>body[field]!=null&&typeof body[field]!=="string")){
@@ -103,6 +145,7 @@ async function createOrder(request,env,ctx) {
   const buyer=await userId(request);
   if(request.headers.has("Authorization")&&!buyer)return json({message:"登录已过期，请重新登录"},401);
   const db=database(env);
+  if(await blockedRequest(request,db,buyer))return json({message:"暂时无法下单，请联系客服"},403);
   const [order]=await db("rpc/create_order_for_checkout",{
    ...Object.fromEntries(textFields.map((field)=>[field,body[field]??null])),
    _quantity:body._quantity,_amount:body._amount,_buyer:buyer,
@@ -113,6 +156,7 @@ async function createOrder(request,env,ctx) {
   return json(order??{message:"下单服务暂不可用"},order?.ok?200:422);
  }catch(error){
   if(error instanceof SyntaxError)return json({message:"请检查下单信息"},400);
+  if(error instanceof RangeError)return json({message:"下单信息过长"},413);
   console.warn("Order service could not complete");
   return json({message:"下单服务暂不可用，请稍后重试"},503);
  }
@@ -134,6 +178,8 @@ export default {
    const payment=paymentRuntime({db:database(env),userId});
    ctx.waitUntil(payment.notify(request.url,env.ZPAY_KEY).catch(()=>console.warn("ZPAY signed return could not complete")));
   }
+  const operation=/^\/api\/zpay\/customer\/(lookup|recharge|balance|orders)$/.exec(path)?.[1];
+  if(operation)return customerOperation(request,env,operation);
   if(path==="/api/zpay/order")return createOrder(request,env,ctx);
   if(path==="/pay/quick"){
    if(request.method==="GET")return Response.redirect(new URL("/",request.url),302);
@@ -144,7 +190,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"delivery-console-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"customer-security-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -183,6 +229,9 @@ export default {
      const ok=await payment.notify(request.url,env.ZPAY_KEY);
      return new Response(ok?"success":"fail",{status:ok?200:400,headers:{"Cache-Control":"no-store","Content-Type":"text/plain"}});
     }
+    const buyer=await userId(request);
+    if(!buyer && request.headers.has("Authorization"))return json({error:"AUTH_REQUIRED"},401);
+    if(await blockedRequest(request,database(env),buyer))return json({error:"ACCESS_BLOCKED"},403);
     if(status){
      const state=await payment.status(new URL(request.url).searchParams.get("out_trade_no"),env.ZPAY_KEY);
      return state?json(state):json({error:"NOT_FOUND"},404);
@@ -194,6 +243,9 @@ export default {
     console.warn("ZPAY request could not complete",path);
     return json({error:"PAYMENT_TEMPORARILY_UNAVAILABLE"},503);
    }
+  }
+  if(request.method==="GET" && request.headers.get("Accept")?.includes("text/html")){
+   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson);
   }
   return env.ASSETS.fetch(request);
  }

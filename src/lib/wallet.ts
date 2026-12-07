@@ -3,6 +3,7 @@
 //    这里只是给前端做「实时联动显示」，两边必须用同一个公式，否则建单会被金额校验拒绝。
 import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { customerOperation, ownOrder } from '@/lib/customer-operation';
 import { supabase } from '@/supabase/client';
 import type { WalletInfo, BillingConfig } from '@/lib/types';
 
@@ -93,14 +94,12 @@ export function useMyWallet(enabled = true) {
 
 /** 余额支付（order_pay_with_balance 标量 TEXT：NULL=成功）。失败文案直接透出给用户 */
 export async function payWithBalance(orderId: string): Promise<{ ok: boolean; message: string }> {
-  const { data, error } = await supabase.rpc('order_pay_with_balance', { _order_id: orderId });
-  if (error) {
-    console.error('[payWithBalance] transport error:', error.code, error.message);
-    return { ok: false, message: `${error.code ?? ''} ${error.message}`.trim() };
+  try {
+    const message = await customerOperation<string | null>('balance', { _order_id: orderId });
+    return message ? { ok: false, message } : { ok: true, message: '余额支付成功' };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : '余额支付暂不可用' };
   }
-  if (data === null || data === undefined || data === '') return { ok: true, message: '余额支付成功' };
-  const msg = String(Array.isArray(data) ? (data[0] ?? '') : data);
-  return msg === '' ? { ok: true, message: '余额支付成功' } : { ok: false, message: msg };
 }
 
 /** 管理员对已完成余额单退款回余额（wallet_refund_order 标量 TEXT：NULL=成功） */
@@ -142,7 +141,7 @@ export async function switchOrderChannel(
   const msg = String(Array.isArray(data) ? (data[0] ?? '') : (data ?? ''));
   if (msg === '') {
     // 改单成功后回读一次真实金额，保证前端展示与服务端落库完全一致
-    const { data: row } = await supabase.from('orders').select('amount').eq('id', orderId).maybeSingle();
+    const row = await ownOrder<{ amount: number }>(orderId).catch(() => null);
     return { ok: true, message: '已更换支付方式', amount: Number(row?.amount ?? 0) };
   }
   return { ok: false, message: msg, amount: 0 };

@@ -103,6 +103,12 @@ test('hosted payment binds only database amounts and accepts authenticated callb
  assert.equal(await runtime.notify(url + '&money=0.01', key), false);
  assert.equal(await runtime.notify(url.replace(callback.sign, '0'.repeat(32)), key), false);
  assert.equal(reads, 0);
+ assert.equal(await runtime.notify(url, key), false);
+ assert.deepEqual(writes, []);
+ answer = { ...evidence, trade_no: 'different-trade' };
+ assert.equal(await runtime.notify(url, key), false);
+ assert.deepEqual(writes, []);
+ answer = evidence;
  assert.equal(await runtime.notify(url, key), true);
  assert.equal((await runtime.status(orderNo)).state, 'settled');
  assert.equal(await runtime.notify(url, key), true);

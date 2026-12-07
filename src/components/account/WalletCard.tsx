@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
-import { supabase } from '@/supabase/client';
+import { customerOperation } from '@/lib/customer-operation';
 import { useZpayEnabled } from '@/lib/zpay';
 import { useState } from 'react';
 import { PiggyBank, Loader2, ArrowDownLeft, ArrowUpRight, RotateCcw, History, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -37,8 +37,7 @@ export function WalletCard() {
     if (submitting || !valid || !zpay) return;
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.rpc('create_wallet_recharge', { _amount: principal });
-      if (error) throw new Error(error.message);
+      const data = await customerOperation<string>('recharge', { _amount: principal });
       if (!data) throw new Error('暂时无法创建充值订单');
       await navigate({ to: '/pay/resume/$id', params: { id: data } });
     } catch (error) {

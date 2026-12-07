@@ -89,8 +89,7 @@ export function AnnouncementConfigCard() {
       toast.error('请检查 QQ 群号、官方加群链接和加群密钥');
       return;
     }
-    if ((cfg.logo_url?.trim() && !getWebUrl(cfg.logo_url)) ||
-      (cfg.links ?? []).some((l) => l.qr_url?.trim() && !getWebUrl(l.qr_url))) {
+    if ((cfg.links ?? []).some((l) => l.qr_url?.trim() && !getWebUrl(l.qr_url))) {
       toast.error('请上传有效图片或填写 HTTP / HTTPS 图片链接');
       return;
     }
@@ -181,11 +180,6 @@ export function AnnouncementConfigCard() {
             placeholder="例如：下单前请看清商品介绍，有问题请先联系客服。" />
         </div>
 
-        {/* 渠道按钮 */}
-        <div>
-          <label className={labelCls}>公告商标图片（留空使用商城品牌图）</label>
-          <ImageUploadField purpose="announcement" value={cfg.logo_url ?? ''} onChange={(value) => set('logo_url', value)} onUploadingChange={onUploadingChange} />
-        </div>
         <label className={labelCls}>确认按钮文案
           <input className={inputCls} value={cfg.cta_label ?? ''} onChange={(e) => set('cta_label', e.target.value)} placeholder="我知道了" />
         </label>

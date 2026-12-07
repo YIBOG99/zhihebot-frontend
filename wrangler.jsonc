@@ -6,19 +6,7 @@
     "directory": "./dist",
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
-    "run_worker_first": [
-      "/api/zpay",
-      "/api/zpay/*",
-      "/pay/zpay-return",
-      "/pay/quick",
-      "/pay/quick/return",
-      "/pay/alipay-manual",
-      "/pay/alipay-manual/",
-      "/pay/alipay-qr",
-      "/pay/alipay-qr/",
-      "/pay/wechat",
-      "/pay/wechat/"
-    ]
+    "run_worker_first": true
   },
   "build": {
     "command": "npm run build"

@@ -146,7 +146,7 @@ export function BlocklistPanel() {
           </button>
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          拉黑后该邮箱/手机号将无法新建订单；已在途订单不受影响，仍可正常付款与取卡密。本系统未采集 IP 与设备指纹，对方更换联系方式则拦不住。
+          拉黑后该邮箱/手机号将无法新建订单；已在途订单不受影响，仍可正常付款与取卡密。如需限制特定来源地址，可使用上方的 IP 黑名单。
         </p>
       </section>
 

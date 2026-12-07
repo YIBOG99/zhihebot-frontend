@@ -1,7 +1,7 @@
+import { ownOrder } from '@/lib/customer-operation';
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { Copy, Check, QrCode, AlertCircle, ShieldCheck, ExternalLink } from 'lucide-react';
-import { supabase } from '@/supabase/client';
 import { useSiteSettings } from '@/lib/queries';
 import { ExactAmountNotice } from '@/components/ExactAmountNotice';
 import { QrExpiryFrame } from '@/components/QrExpiryFrame';
@@ -121,13 +121,8 @@ export function AlipayQrPayPage() {
     let alive = true;
     (async () => {
       try {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('created_at,expires_at,status')
-          .eq('id', orderNo)
-          .maybeSingle();
-        if (!alive || error || !data) return;
-        const row = data as unknown as OrderTimer;
+        const row = await ownOrder<OrderTimer>(orderNo);
+        if (!alive || !row) return;
         // 本页时限收紧到 10 分钟：以「建单时刻 + 10 分钟」为目标，但不超过后端真实截止时刻
         const realExpireMs = row.expires_at ? new Date(row.expires_at).getTime() : null;
         const cashierMs = row.created_at

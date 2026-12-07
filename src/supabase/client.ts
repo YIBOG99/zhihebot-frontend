@@ -11,17 +11,39 @@ export type StoreMetrics = {
   product_group_titles?: Record<string, string[]>;
 };
 
+export type CustomerSummary = {
+  id: string; username: string | null; email: string | null; phone: string | null;
+  created_at: string; last_sign_in_at: string | null; verified_at: string | null;
+  balance: number; block_id: string | null; is_admin: boolean;
+};
+export type CustomerDetail = {
+  spent: number; recharged: number;
+  orders: { id: string; title: string | null; amount: number; status: string;
+    payment_status: string; payment_method: string | null; created_at: string; quantity: number }[];
+};
+type AccessBlock = { id: string; user_id: string | null; ip: string | null; reason: string; created_at: string };
+
 type StoreDatabase = Database & {
   public: {
     Tables: {
+      store_access_blocks: {
+        Row: AccessBlock;
+        Insert: { ip?: string; user_id?: string; reason?: string };
+        Update: never;
+        Relationships: [];
+      };
       zpay_transactions: {
-        Row: { provider_order_no: string; provider_trade_no: string | null; order_id: string };
+        Row: { provider_order_no: string; provider_trade_no: string | null; order_id: string;
+          channel: string; amount: number; state: string; paid_at: string | null;
+          settled_at: string | null; last_checked_at: string | null; created_at: string };
         Insert: never;
         Update: never;
         Relationships: [];
       };
     };
     Functions: {
+      admin_customers: { Args: { _search: string; _offset: number }; Returns: CustomerSummary[] };
+      admin_customer_detail: { Args: { _id: string; _offset: number }; Returns: CustomerDetail };
       admin_delivery_email_rows: { Args: { _search: string }; Returns: {
         order_id: string; title: string | null; recipient: string | null; state: string; sent_at: string | null;
         provider_id: string | null; last_error: string | null; attempts: number; can_resend: boolean;

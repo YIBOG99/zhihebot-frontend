@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { Search, Loader2, KeyRound, AlertCircle, ArrowUpRight, Clipboard, PackageCheck, Activity, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/supabase/client';
+import { customerOperation } from '@/lib/customer-operation';
 import { OrderDelivery } from '@/components/OrderDelivery';
 import { copyDeliveryText } from '@/components/DeliveryPanel';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
@@ -79,12 +79,12 @@ export function OrderLookupPage() {
     try {
       const hash = masked ? savedHash! : await hashPassword(password);
       const credentials = { _order_id: orderNo.trim(), _contact: contact.trim(), _password_hash: hash };
-      const { data, error } = await supabase.rpc('fresh_order_lookup', credentials);
-      if (error || !data) { setError('订单号、联系方式或查询密码不正确，或尝试次数过多'); return; }
+      const data = await customerOperation<OrderView | null>('lookup', credentials);
+      if (!data) { setError('订单号、联系方式或查询密码不正确，或尝试次数过多'); return; }
       setOrder(data as unknown as OrderView);
       setVerifiedLookup(credentials);
-    } catch {
-      setError('查询失败，请稍后重试');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '查询失败，请稍后重试');
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ export function OrderLookupPage() {
     const stopAt = Date.now() + 5 * 60_000;
     async function refresh() {
       if (!active || document.visibilityState !== 'visible') return;
-      const { data } = await supabase.rpc('fresh_order_lookup', verifiedLookup!);
+      const data = await customerOperation<OrderView | null>('lookup', verifiedLookup!);
       if (active && data) setOrder(data as unknown as OrderView);
     }
     async function schedule() {

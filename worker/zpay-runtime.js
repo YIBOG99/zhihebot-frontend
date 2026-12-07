@@ -107,7 +107,9 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       }, key, digest)) return false;
       if (["settled", "paid", "review"].includes(attempt.state) &&
           attempt.provider_trade_no === fields.trade_no) return true;
-      return settle(attempt, fields.trade_no);
+      const evidence = await query(attempt.provider_order_no, key);
+      if (!matchQuery(evidence, attempt) || evidence.trade_no !== fields.trade_no) return false;
+      return settle(attempt, evidence.trade_no);
     },
 
     async status(orderNo, key) {

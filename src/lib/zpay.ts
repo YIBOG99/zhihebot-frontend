@@ -56,7 +56,9 @@ export function checkoutChannelFee(amount: number, rate: number) {
 }
 
 export async function checkZpayStatus(providerOrder: string) {
+  const { data: { session } } = await supabase.auth.getSession();
   const response = await fetch('/api/zpay/status?out_trade_no=' + encodeURIComponent(providerOrder), {
+    headers: session ? { Authorization: 'Bearer ' + session.access_token } : undefined,
     cache: 'no-store', signal: AbortSignal.timeout(22_000),
   });
   if (!response.ok) throw new Error('付款状态暂不可用');

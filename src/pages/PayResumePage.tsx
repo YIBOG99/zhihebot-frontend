@@ -1,9 +1,9 @@
+import { ownOrder } from '@/lib/customer-operation';
 import { payWithBalance, useMyWallet } from '@/lib/wallet';
 import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { supabase } from '@/supabase/client';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { availableCheckoutChannels, checkoutChannelFee, checkZpayStatus, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { PAY_CHANNELS } from '@/lib/pay-channels';
@@ -23,13 +23,7 @@ export function PayResumePage() {
   const orderQuery = useQuery({
     queryKey: ['resume-order', user?.id, id],
     enabled: !!user && !!id,
-    queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.from('orders')
-        .select('*,zpay_transactions(provider_order_no,provider_trade_no)')
-        .eq('user_id', user!.id).eq('id', id).abortSignal(signal).maybeSingle();
-      if (error) throw error;
-      return data as unknown as OrderRow | null;
-    },
+    queryFn: ({ signal }) => ownOrder<OrderRow>(id, signal),
   });
 
   const { data: wallet } = useMyWallet(Boolean(user));

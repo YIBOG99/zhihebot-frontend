@@ -170,6 +170,8 @@ export interface PaymentChannels {
 }
 /** 全站品牌设置（存于 site_settings key='branding'），顶栏/页脚/登录页/公告弹窗/标签页图标共用 */
 export interface BrandingConfig {
+  browser_title?: string;
+  logo_version?: string;
   /** LOGO 图片公网 URL；为空则各渲染点回退文字占位 */
   logo_url?: string;
   name?: string;

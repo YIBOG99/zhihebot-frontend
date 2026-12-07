@@ -1,6 +1,5 @@
 // 商品图片输入控件：外链填写 + 本地选图上传（必须 ArrayBuffer，见 meoo-cloud storage 规范）
 import { useRef, useState } from 'react';
-import { decode } from 'base64-arraybuffer';
 import { ImagePlus, Loader2, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
@@ -11,8 +10,26 @@ const MAX_BYTES = 5 * 1024 * 1024;
 interface Props {
   value: string;
   onChange: (url: string) => void;
-  purpose?: 'product' | 'announcement' | 'qr';
+  purpose?: 'product' | 'announcement' | 'qr' | 'brand';
   onUploadingChange?: (loading: boolean) => void;
+}
+
+async function optimizeBrandImage(source: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(source);
+  try {
+    const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('暂时无法处理图片');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('图片压缩失败')), 'image/webp', 0.88);
+    });
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function ImageUploadField({ value, onChange, purpose = 'product', onUploadingChange }: Props) {
@@ -35,29 +52,26 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
       onUploadingChange?.(pending);
     }
     setPending(true);
-    const reader = new FileReader();
-    reader.onerror = () => { setPending(false); toast.error('读取文件失败，请重试'); };
-    reader.onload = async () => {
-      const base64 = String(reader.result).split(',')[1];
-      if (!base64) { setPending(false); toast.error('图片数据为空，请换一张试试'); return; }
+    void (async () => {
       try {
-        const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-        const path = `${purpose === 'product' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const image = purpose === 'brand' ? await optimizeBrandImage(file) : file;
+        const filenameExtension = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+        const ext = purpose === 'brand' ? (image.type === 'image/webp' ? 'webp' : 'png') : filenameExtension;
+        const path = `${purpose === 'product' || purpose === 'brand' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { data, error } = await supabase.storage
           .from(PRODUCT_IMAGE_BUCKET_NAME)
-          .upload(path, decode(base64), { contentType: file.type, upsert: false });
-        if (error) { console.error('[ImageUploadField] upload failed:', error.message); throw new Error(error.message); }
+          .upload(path, await image.arrayBuffer(), { contentType: image.type, upsert: false,
+            ...(purpose === 'brand' ? { cacheControl: '31536000' } : {}) });
+        if (error) throw error;
         const { data: pub } = supabase.storage.from(PRODUCT_IMAGE_BUCKET_NAME).getPublicUrl(data.path);
         onChange(pub.publicUrl);
-        console.log('[ImageUploadField] uploaded ->', pub.publicUrl);
         toast.success('图片已上传');
       } catch (err) {
         toast.error(`上传失败：${err instanceof Error ? err.message : '未知错误'}`);
       } finally {
         setPending(false);
       }
-    };
-    reader.readAsDataURL(file);
+    })();
   }
 
   return (

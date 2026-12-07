@@ -7,7 +7,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { ChannelQrOverlay } from '@/components/ChannelQrOverlay';
 import { announcementContacts } from '@/lib/announcement-contacts';
 import { isSnoozed, setSnooze } from '@/lib/announcement-snooze';
-import { getQQShareUrl, getWebUrl, isMobileDevice, launchChannel } from '@/lib/channel-launch';
+import { getQQShareUrl, isMobileDevice, launchChannel } from '@/lib/channel-launch';
 import type { AnnouncementConfig, AnnouncementLink, LinkAction } from '@/lib/types';
 
 /** 渠道按钮可选图标（白名单，避免任意字符串映射组件） */
@@ -125,7 +125,6 @@ function HomeAnnouncement() {
   const cfg = withDefaults(announcement, brandName);
   const links = announcementContacts(cfg.links).filter((l) => l.label.trim());
   const official = cfg.official_url ?? 'zhihebot.shop';
-  const logo = data ? getWebUrl(cfg.logo_url) : undefined;
 
   function confirm() {
     if (mute) setSnooze(24);
@@ -139,7 +138,7 @@ function HomeAnnouncement() {
           <div className="quantum-notice announcement-panel notice-refraction" tabIndex={-1}>
             <header className="announcement-header">
               <div className="announcement-logo">
-                {logo ? <img src={logo} alt="" className="h-12 w-12 rounded-xl object-contain" /> : <BrandLogo size={48} rounded="lg" />}
+                <BrandLogo size={48} rounded="lg" />
               </div>
               <div className="min-w-0">
                 <h2 id="home-announcement-title" className="break-words text-xl font-bold leading-tight text-foreground">{cfg.title}</h2>
