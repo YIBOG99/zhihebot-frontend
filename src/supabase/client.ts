@@ -3,6 +3,13 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database, Json } from './types';
 
+export type StoreMetrics = {
+  active_products: number;
+  available_stock: number;
+  completed_orders: number;
+  product_sales: Record<string, number>;
+};
+
 type StoreDatabase = Database & {
   public: {
     Tables: {
@@ -14,6 +21,8 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      store_public_metrics: { Args: Record<string, never>; Returns: StoreMetrics };
+      admin_product_order_units: { Args: { _product_id: string }; Returns: number };
       admin_add_order_message: { Args: { _order_id: string; _body: string }; Returns: undefined };
       admin_deliver_order_text: { Args: { _order_id: string; _body: string }; Returns: undefined };
       admin_product_delivery: { Args: { _product_id: string }; Returns: string | null };

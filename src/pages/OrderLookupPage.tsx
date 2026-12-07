@@ -218,7 +218,9 @@ export function OrderLookupPage() {
                   {order.timeline.map((event, i) => (
                     <li key={`${event.at}-${i}`}>
                       <span className="order-timeline-node" aria-hidden="true" />
-                      <p>{event.label}</p>
+                      <p>{event.label.includes('ZPAY')
+                        ? (event.label.includes('核账') ? '核账' : event.label.replace(/ZPAY\s*/g, ''))
+                        : event.label}</p>
                       <time className="delivery-data">{formatOrderTime(event.at)}</time>
                     </li>
                   ))}

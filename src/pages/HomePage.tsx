@@ -1,15 +1,17 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, CheckCircle2, ChevronRight, ShieldCheck, Sparkles, Zap } from 'lucide-react';
-import { useProducts, useContents, useCategories } from '@/lib/queries';
+import { ArrowRight, ChevronRight, Sparkles, Zap } from 'lucide-react';
+import { useProducts, useContents, useCategories, useStoreMetrics } from '@/lib/queries';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductCard } from '@/components/ProductCard';
 
-const TRUST_ITEMS = [
-  { icon: ShieldCheck, title: '商品信息透明', desc: '价格、库存、交付方式公开展示' },
-  { icon: CheckCircle2, title: '订单可追踪', desc: '订单号查询，发货状态全程可查' },
-  { icon: Zap, title: '到账后发货', desc: '核账完成后自动分配对应卡密' },
-  { icon: Sparkles, title: '售后规则清晰', desc: '激活失败可按规则申请换发' },
-];
+function GlitchLine({ text, gradient = false }: { text: string; gradient?: boolean }) {
+  return (
+    <span className="home-glitch-line">
+      <span className={gradient ? 'hero-gradient-text' : undefined}>{text}</span>
+      <span className="home-glitch-echo" aria-hidden="true">{text}</span>
+    </span>
+  );
+}
 
 function ProductSkeleton() {
   return (
@@ -33,6 +35,13 @@ export function HomePage() {
   const { data: guides = [], isLoading: loadingGuides } = useContents('guide');
   const { data: categories = [] } = useCategories();
 
+  const { data: metrics } = useStoreMetrics();
+  const stats = [
+    { label: '上架商品', value: metrics?.active_products },
+    { label: '可用库存', value: metrics?.available_stock, description: '可发放卡密' },
+    { label: '累计成交订单', value: metrics?.completed_orders },
+  ];
+
   const hot = products.filter((p) => p.is_hot).slice(0, 3);
   const allProducts = products;
 
@@ -49,9 +58,9 @@ export function HomePage() {
               智核数字商品 · 全天候在线
             </div>
             <h1 className="mt-5 max-w-4xl text-[42px] font-black leading-[1.08] tracking-[-0.045em] text-foreground sm:text-6xl lg:text-[76px]">
-              <span>把数字好物，</span>
+              <GlitchLine text="把数字好物，" />
               <br />
-              <span className="hero-gradient-text">简单选、安心用。</span>
+              <GlitchLine text="简单选、安心用。" gradient />
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg">
               精选数字权益与实用工具，商品信息、库存、价格和订单状态清晰可查。轻松选购，付款后按商品交付规则快速获取。
@@ -82,18 +91,15 @@ export function HomePage() {
             </div>
           </div>
         </div>
-      </section>
-
-      <section className="border-b border-border bg-surface">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-y divide-border sm:grid-cols-4 sm:divide-y-0">
-          {TRUST_ITEMS.map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="px-5 py-6 sm:px-6">
-              <Icon size={20} className="text-primary" />
-              <h3 className="mt-3 text-sm font-bold text-foreground">{title}</h3>
-              <p className="mt-1.5 text-xs leading-6 text-muted-foreground">{desc}</p>
+        <dl className="home-stats relative mx-auto grid max-w-7xl grid-cols-3 gap-2 px-5 pb-8 sm:gap-4 sm:px-6 lg:px-8">
+          {stats.map(({ label, value, description }) => (
+            <div className="home-stat" key={label}>
+              <dt>{label}</dt>
+              <dd>{value?.toLocaleString('zh-CN') ?? '—'}</dd>
+              {description && <dd className="home-stat-description">{description}</dd>}
             </div>
           ))}
-        </div>
+        </dl>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-14 sm:px-6 lg:px-8">

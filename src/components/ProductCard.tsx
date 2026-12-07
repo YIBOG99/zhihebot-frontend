@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { Flame } from 'lucide-react';
+import { useStoreMetrics } from '@/lib/queries';
 import type { Product } from '@/lib/types';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
 import { formatYuan } from '@/lib/utils';
@@ -7,6 +8,8 @@ import { formatYuan } from '@/lib/utils';
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
 export function ProductCard({ product }: { product: Product }) {
+  const { data: metrics } = useStoreMetrics();
+  const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
   const discount = product.original_price && product.original_price > product.price
     ? Math.round((1 - product.price / product.original_price) * 100)
     : null;
@@ -55,7 +58,7 @@ export function ProductCard({ product }: { product: Product }) {
           </div>
           <span className={`stock-badge ${product.stock_level}`}>{STOCK_LABEL[product.stock_level]}</span>
         </div>
-        {product.sold_base > 0 && <p className="mt-1.5 text-[11px] text-muted-foreground">已售 {product.sold_base.toLocaleString()}+ 单</p>}
+        {sold > 0 && <p className="mt-1.5 text-[11px] text-muted-foreground">已售 {sold.toLocaleString('zh-CN')} 件</p>}
       </div>
     </Link>
   );

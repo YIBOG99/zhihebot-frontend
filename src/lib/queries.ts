@@ -15,6 +15,32 @@ export const PRODUCT_IMAGE_BUCKET_NAME = 'product-images';
 /** Deprecated alias retained for existing imports; this value is a bucket name, not a UUID. */
 export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 
+export function useStoreMetrics() {
+  return useQuery({
+    queryKey: ['store-metrics'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('store_public_metrics');
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useAdminProductOrderUnits(productId: string | undefined) {
+  return useQuery({
+    queryKey: ['admin-product-order-units', productId],
+    enabled: Boolean(productId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_product_order_units', { _product_id: productId! });
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 30_000,
+  });
+}
+
 /** 让前台/后台所有商品相关缓存失效，编辑商品后调用 */
 export function useInvalidateShop() {
   const qc = useQueryClient();
@@ -22,6 +48,7 @@ export function useInvalidateShop() {
     qc.invalidateQueries({ queryKey: ['products'] });
     qc.invalidateQueries({ queryKey: ['product'] });
     qc.invalidateQueries({ queryKey: ['categories'] });
+    qc.invalidateQueries({ queryKey: ['store-metrics'] });
   };
 }
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { availableCheckoutChannels, checkoutChannelFee, checkoutPaymentAttempt, checkZpayStatus, openZpay, useZpayEnabled } from '@/lib/zpay';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
@@ -32,6 +33,7 @@ const CHANNEL_ICON: Record<string, typeof QrCode> = {
 };
 
 export function CheckoutPage() {
+  const queryClient = useQueryClient();
   const { id } = useParams({ strict: false }) as { id: string };
   const navigate = useNavigate();
   const zpay = useZpayEnabled();
@@ -284,6 +286,7 @@ export function CheckoutPage() {
       setOrderPwHash(hash);
       setGatewayProgress(undefined);
       setResult({ orderNo, amount: total });
+      void queryClient.invalidateQueries({ queryKey: ['store-metrics'] });
       setExpiresAt(typeof data.expires_at === 'string' ? data.expires_at : null);
       setPayExpired(false);
       setPayChannel('choose');

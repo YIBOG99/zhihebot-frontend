@@ -51,7 +51,7 @@
   border-color: var(--border);
 }
 .storefront-shell .product-card:hover, .storefront-shell .guide-card:hover { border-color: #8187da; }
-.storefront-shell .quantum-floor { animation: none; opacity: .46; }
+.storefront-shell .quantum-floor { opacity: .58; animation-duration: 4s; }
 .storefront-shell .quantum-horizon { background: linear-gradient(90deg, transparent, #7fdcf0, #ac8cf7, transparent); }
 
 .order-experience {
@@ -178,4 +178,56 @@
   border-color: #8acddb !important;
   background: radial-gradient(circle at 45% 38%, #33516d, #272545 48%, #101827 74%) !important;
   box-shadow: 0 0 68px rgba(115, 182, 235, .22), inset 0 0 34px rgba(165, 134, 247, .23) !important;
+}
+
+.home-glitch-line {
+  position: relative;
+  display: inline-block;
+}
+.home-glitch-echo {
+  position: absolute;
+  inset: 0;
+  color: #aaddff;
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: -3px 0 #c4a2ff, 3px 0 #6ddcf2;
+  animation: home-title-signal 8s steps(1, end) infinite;
+}
+.home-glitch-line:has(.hero-gradient-text) .home-glitch-echo { animation-delay: .08s; }
+
+@keyframes home-title-signal {
+  0%, 4%, 58%, 62%, 100% { opacity: 0; }
+  2%, 59% { opacity: .65; clip-path: inset(25% 0 55%); transform: translateX(3px); }
+  3%, 61% { opacity: .5; clip-path: inset(61% 0 17%); transform: translateX(-3px); }
+}
+
+.home-stat {
+  min-width: 0;
+  padding: .9rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, color-mix(in oklab, var(--primary) 11%, var(--surface)), var(--card));
+  text-align: center;
+}
+.home-stat dt {
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.home-stat dd {
+  margin: .25rem 0 0;
+  color: var(--foreground);
+  font-size: clamp(1.05rem, 4vw, 1.9rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.home-stat dd.home-stat-description {
+  font-size: .625rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-glitch-echo { animation: none; }
 }

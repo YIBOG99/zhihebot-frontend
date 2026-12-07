@@ -1,6 +1,6 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ShoppingCart, ShieldCheck, Clock, Zap, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
-import { useProduct, useCategories, useProducts } from '@/lib/queries';
+import { useProduct, useCategories, useProducts, useStoreMetrics } from '@/lib/queries';
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
 import { PRODUCT_PLACEHOLDER } from '@/lib/assets';
@@ -14,6 +14,8 @@ export function ProductDetailPage() {
   const { data: categories = [] } = useCategories();
   const { data: catalog = [] } = useProducts(product?.category_slug ?? undefined);
 
+  const { data: metrics } = useStoreMetrics();
+
   if (isLoading) return (
     <div className="mx-auto max-w-7xl px-4 py-20">
       <div className="h-64 animate-pulse rounded-xl bg-surface-2" />
@@ -25,6 +27,7 @@ export function ProductDetailPage() {
     </div>
   );
 
+  const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
   const groupId = product.parent_code || product.id;
   const variants = catalog.filter(item => item.id === groupId || item.parent_code === groupId);
   const category = categories.find((c) => c.slug === product.category_slug);
@@ -93,7 +96,7 @@ export function ProductDetailPage() {
               </div>
               <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
                 <span className={`stock-badge ${product.stock_level}`}>{STOCK_LABEL[product.stock_level]}</span>
-                {product.sold_base > 0 && <span>已售 {product.sold_base.toLocaleString()}+ 单</span>}
+                {sold > 0 && <span>已售 {sold.toLocaleString('zh-CN')} 件</span>}
               </div>
             </div>
 

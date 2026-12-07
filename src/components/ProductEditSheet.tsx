@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/sheet';
 import { ImageUploadField } from '@/components/ImageUploadField';
 import {
-  saveProductDelivery, validateProductDraft,
+  saveProductDelivery, useAdminProductOrderUnits, validateProductDraft,
 } from '@/lib/queries';
 import { supabase } from '@/supabase/client';
 import type { Category, ProductDraft } from '@/lib/types';
@@ -43,7 +43,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function ProductEditSheet({ open, onOpenChange, initial, categories, isNew, onSaved }: Props) {
+  const { data: orderUnits } = useAdminProductOrderUnits(open && !isNew ? initial?.id : undefined);
   const [d, setD] = useState<ProductDraft | null>(initial);
+  const [salesInput, setSalesInput] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [deliveryText, setDeliveryText] = useState('');
@@ -52,6 +54,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
   useEffect(() => {
     if (!open || !initial) return;
     setD(initial);
+    setSalesInput(null);
     setErrs({});
     setDeliveryText('');
     if (isNew) { setDeliveryLoad('ready'); return; }
@@ -66,12 +69,20 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
   }, [open, initial, isNew]);
 
   if (!d) return null;
+  const automaticSales = isNew ? 0 : orderUnits;
   const set = <K extends keyof ProductDraft>(k: K, v: ProductDraft[K]) => setD((p) => (p ? { ...p, [k]: v } : p));
   const err = (k: string) => errs[k] ? <p className={errCls}>{errs[k]}</p> : null;
 
   async function submit() {
     if (!d || deliveryLoad !== 'ready') return;
-    const e = validateProductDraft(d);
+    const savedDraft = { ...d };
+    if (salesInput !== null && automaticSales !== undefined) {
+      savedDraft.sold_base = String(Number(salesInput) - automaticSales);
+    }
+    const e = validateProductDraft(savedDraft);
+    if (salesInput !== null && (!/^\d+$/.test(salesInput) || e.sold_base)) {
+      e.sold_base = '请输入不低于下单累计件数的整数';
+    }
     if (d.fulfillment_mode === 'text' && !deliveryText.trim()) e.delivery_text = '请填写付款后交付的文本';
     if (d.fulfillment_mode === 'card' && d.redeem_url.trim() && !/^https?:\/\/[^\s]+$/i.test(d.redeem_url.trim())) e.redeem_url = '请输入以 https:// 或 http:// 开头的兑换地址';
     setErrs(e);
@@ -81,9 +92,9 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
     }
     setSaving(true);
     try {
-      await saveProductDelivery(d, deliveryText, isNew);
+      await saveProductDelivery(savedDraft, deliveryText, isNew);
       toast.success(isNew ? '商品已创建' : '商品已保存');
-      await onSaved(d, isNew);
+      await onSaved(savedDraft, isNew);
       onOpenChange(false);
     } catch (e2) {
       toast.error(e2 instanceof Error ? e2.message : '保存失败，请重试');
@@ -137,9 +148,15 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, isNe
                 {err('original_price')}
               </div>
               <div>
-                <label className={labelCls}>已售基数</label>
-                <input className={fieldCls} inputMode="numeric" value={d.sold_base} onChange={(e) => set('sold_base', e.target.value)} />
+                <label className={labelCls} htmlFor="product-display-sales">展示销量</label>
+                <input id="product-display-sales" className={fieldCls} inputMode="numeric"
+                  disabled={automaticSales === undefined}
+                  value={salesInput ?? (automaticSales === undefined ? '' : String(Number(d.sold_base) + automaticSales))}
+                  onChange={(e) => setSalesInput(e.target.value)} />
                 {err('sold_base')}
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  下单累计 {automaticSales?.toLocaleString('zh-CN') ?? '—'} 件。保存后，新订单会继续增加展示销量。
+                </p>
               </div>
               <div>
                 <label className={labelCls}>排序值</label>
