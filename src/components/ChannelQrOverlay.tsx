@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Copy, Check } from 'lucide-react';
 import type { AnnouncementLink } from '@/lib/types';
-import { copyText } from '@/lib/channel-launch';
+import { copyText, getWebUrl } from '@/lib/channel-launch';
 
 interface Props {
   link: AnnouncementLink;
@@ -13,7 +13,8 @@ interface Props {
  * 叠在公告弹窗（z-100）之上，故用 z-[110]；自绘遮罩与项目弹窗范式一致。
  */
 export function ChannelQrOverlay({ link, onClose }: Props) {
-  const qr = link.qr_url?.trim();
+  const qr = getWebUrl(link.qr_url);
+  const fallback = getWebUrl(link.url);
   const account = link.account_id?.trim();
 
   // 与公告弹窗一致：自绘遮罩需自行锁定背景滚动，避免滑二维码时把背后页面一起拖走
@@ -30,7 +31,7 @@ export function ChannelQrOverlay({ link, onClose }: Props) {
           <div>
             <p className="text-sm font-semibold text-foreground">{link.label}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {qr ? '长按二维码识别，或截图后打开 App 扫一扫' : '店主尚未上传二维码，可复制账号手动添加'}
+              {qr ? '长按二维码识别，或截图后打开 App 扫一扫' : account ? '可复制账号后手动添加' : '可通过下方链接打开渠道页面'}
             </p>
           </div>
           <button onClick={onClose} aria-label="关闭" className="shrink-0 rounded-lg border border-white/10 p-1.5 text-muted-foreground transition-colors hover:text-foreground">
@@ -49,7 +50,10 @@ export function ChannelQrOverlay({ link, onClose }: Props) {
           <CopyRow label={link.action === 'wechat' ? '微信号' : link.action === 'qq_group' ? 'QQ 群号' : '联系方式'} value={account} autoCopy={link.action === 'wechat'} />
         )}
 
-        {link.action === 'wechat' && (
+        {fallback && <a href={fallback} target="_blank" rel="noopener noreferrer"
+          className="mt-3 block rounded-lg border border-border px-3 py-2 text-center text-xs font-medium text-primary">打开渠道网页</a>}
+
+        {link.action === 'wechat' && account && (
           <p className="mt-3 rounded-lg border border-primary/25 bg-primary/[0.06] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
             微信官方不支持从网页直接跳到加好友页，扫码是唯一直达方式。若二维码识别不了：微信号已自动复制，打开微信 → 右上角「+」→ 添加朋友 → 粘贴搜索即可。
           </p>

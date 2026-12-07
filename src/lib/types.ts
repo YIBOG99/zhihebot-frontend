@@ -194,6 +194,7 @@ export interface AnnouncementLink {
 }
 /** 首页公告弹窗配置（存于 site_settings key='announcement'） */
 export interface AnnouncementConfig {
+  logo_url?: string;
   enabled?: boolean;
   title?: string;
   subtitle?: string;

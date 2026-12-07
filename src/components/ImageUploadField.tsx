@@ -11,9 +11,11 @@ const MAX_BYTES = 5 * 1024 * 1024;
 interface Props {
   value: string;
   onChange: (url: string) => void;
+  purpose?: 'product' | 'announcement' | 'qr';
+  onUploadingChange?: (loading: boolean) => void;
 }
 
-export function ImageUploadField({ value, onChange }: Props) {
+export function ImageUploadField({ value, onChange, purpose = 'product', onUploadingChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -25,18 +27,22 @@ export function ImageUploadField({ value, onChange }: Props) {
     const file = e.target.files?.[0];
     e.target.value = ''; // 允许连续选同一文件
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('只能选择图片文件'); return; }
+    if (!(purpose === 'product' ? file.type.startsWith('image/') : ['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))) { toast.error('只能选择图片文件'); return; }
     if (file.size > MAX_BYTES) { toast.error(`图片过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 5 MB`); return; }
 
+    function setPending(pending: boolean) {
+      setUploading(pending);
+      onUploadingChange?.(pending);
+    }
+    setPending(true);
     const reader = new FileReader();
-    reader.onerror = () => toast.error('读取文件失败，请重试');
+    reader.onerror = () => { setPending(false); toast.error('读取文件失败，请重试'); };
     reader.onload = async () => {
       const base64 = String(reader.result).split(',')[1];
-      if (!base64) { toast.error('图片数据为空，请换一张试试'); return; }
-      setUploading(true);
+      if (!base64) { setPending(false); toast.error('图片数据为空，请换一张试试'); return; }
       try {
         const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-        const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const path = `${purpose === 'product' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { data, error } = await supabase.storage
           .from(PRODUCT_IMAGE_BUCKET_NAME)
           .upload(path, decode(base64), { contentType: file.type, upsert: false });
@@ -48,7 +54,7 @@ export function ImageUploadField({ value, onChange }: Props) {
       } catch (err) {
         toast.error(`上传失败：${err instanceof Error ? err.message : '未知错误'}`);
       } finally {
-        setUploading(false);
+        setPending(false);
       }
     };
     reader.readAsDataURL(file);
@@ -61,7 +67,7 @@ export function ImageUploadField({ value, onChange }: Props) {
         <button type="button" onClick={pickFile} disabled={uploading}
           className="group relative h-[76px] w-[114px] shrink-0 overflow-hidden rounded-xl border border-border bg-input transition-colors hover:border-primary/60">
           {value ? (
-            <img src={value} alt="商品图预览" className="h-full w-full object-cover"
+            <img src={value} alt={purpose === 'qr' ? '二维码预览' : '图片预览'} className={`h-full w-full ${purpose === 'product' ? 'object-cover' : 'object-contain'}`}
               onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0.25'; }} />
           ) : (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground group-hover:text-primary transition-colors">
@@ -94,7 +100,7 @@ export function ImageUploadField({ value, onChange }: Props) {
           </div>
         </div>
       </div>
-      <input ref={inputRef} type="file" accept="image/*" onChange={onFile} className="hidden" />
+      <input ref={inputRef} type="file" accept={purpose === 'product' ? 'image/*' : 'image/png,image/jpeg,image/webp,image/gif'} onChange={onFile} className="hidden" />
     </div>
   );
 }

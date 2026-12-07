@@ -3,13 +3,14 @@ import { toast } from 'sonner';
 import { Megaphone, Plus, Trash2, Loader2, BellOff } from 'lucide-react';
 import { readSiteSetting, patchSiteSetting, useInvalidateSettings } from '@/lib/queries';
 import { clearSnooze } from '@/lib/announcement-snooze';
+import { getQQShareUrl, getWebUrl } from '@/lib/channel-launch';
 import { ImageUploadField } from '@/components/ImageUploadField';
 import type { AnnouncementConfig, AnnouncementLink, LinkAction } from '@/lib/types';
 
 /** 动作类型：决定顾客点击按钮时发生什么 */
 const ACTION_OPTIONS: { value: LinkAction; label: string; hint: string }[] = [
   { value: 'url', label: '普通外链', hint: '新窗口打开下方链接（官网、Telegram 邀请链接等）' },
-  { value: 'qq_group', label: 'QQ 群 · 自动拉起', hint: '手机端点按唤起 QQ 到加群页。QQ 群号用于展示/复制；加群密钥 key 在 qun.qq.com/join.html 选群后从「iPhone代码」或「Android代码」里复制（两串通用），没有 key 只能靠扫二维码' },
+  { value: 'qq_group', label: 'QQ 群 · 自动拉起', hint: '填 QQ 官方加群链接，或填群号与加群密钥。手机点击按钮直接打开加群入口。' },
   { value: 'wechat', label: '微信 · 二维码+复制', hint: '微信官方禁止网页直达加好友页：点按后弹出二维码（顾客长按识别）并自动复制微信号，附「粘贴搜索」指引' },
   { value: 'tel', label: '拨打电话', hint: '手机点按直接拨号；填电话号码' },
   { value: 'mailto', label: '发送邮件', hint: '点按打开邮件客户端；填邮箱地址' },
@@ -36,6 +37,8 @@ export function AnnouncementConfigCard() {
   const [cfg, setCfg] = useState<AnnouncementConfig>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const onUploadingChange = (active: boolean) => setUploading((count) => Math.max(0, count + (active ? 1 : -1)));
   const invalidate = useInvalidateSettings();
 
   useEffect(() => {
@@ -67,23 +70,33 @@ export function AnnouncementConfigCard() {
   }
 
   async function save() {
+    if (uploading || saving) return;
     // 每个按钮必须有名称；普通外链必须填地址；拉起类动作必须填对应账号/群号
     const bad = (cfg.links ?? []).find((l) => !l.label.trim());
     if (bad) { toast.error('有渠道按钮没填名称，请补齐或删除该按钮'); return; }
-    const missUrl = (cfg.links ?? []).some((l) => ((l.action ?? 'url') === 'url' && !l.url.trim()));
-    if (missUrl) { toast.error('「普通外链」类型的按钮需要填写跳转链接'); return; }
-    const missId = (cfg.links ?? []).some((l) => ['wechat', 'tel'].includes(l.action ?? '') && !(l.account_id ?? '').trim());
-    if (missId) { toast.error('微信 / 电话 类型的按钮需要填写微信号或电话号码'); return; }
+    const missUrl = (cfg.links ?? []).some((l) => ((l.action ?? 'url') === 'url' && !getWebUrl(l.url)));
+    if (missUrl) { toast.error('普通外链须填写有效的 HTTP 或 HTTPS 链接'); return; }
+    const missId = (cfg.links ?? []).some((l) => (l.action === 'tel' && !l.account_id?.trim()) || (l.action === 'wechat' && !l.account_id?.trim() && !l.qr_url?.trim()));
+    if (missId) { toast.error('微信须填写微信号或上传二维码，电话须填写电话号码'); return; }
     const noQr = (cfg.links ?? []).some((l) => l.action === 'qrcode' && !(l.qr_url ?? '').trim());
     if (noQr) { toast.error('「仅展示二维码」类型的按钮需要先上传二维码图片'); return; }
-    // qq_group 允许不填 key（只弹二维码），但保存时留日志，方便排查"为什么没拉起"
-    console.log('[AnnouncementConfig] save links', (cfg.links ?? []).map((l) => ({ label: l.label, action: l.action, account_id: l.account_id, join_key_len: (l.join_key ?? '').trim().length })));
+    if ((cfg.links ?? []).some((l) => l.action === 'qq_group' && !getQQShareUrl(l.url) &&
+      (!/^\d{5,15}$/.test(l.account_id?.trim() ?? '') || !l.join_key?.trim()))) {
+      toast.error('QQ 加群须填写官方加群链接，或同时填写群号和加群密钥');
+      return;
+    }
+    if ((cfg.logo_url?.trim() && !getWebUrl(cfg.logo_url)) ||
+      (cfg.links ?? []).some((l) => l.qr_url?.trim() && !getWebUrl(l.qr_url))) {
+      toast.error('请上传有效图片或填写 HTTP / HTTPS 图片链接');
+      return;
+    }
     setSaving(true);
     try {
       const cleaned: AnnouncementConfig = {
         ...cfg,
         links: (cfg.links ?? []).map((l) => ({
           label: l.label.trim(),
+          description: l.description?.trim() || undefined,
           url: l.url.trim(),
           icon: l.icon || undefined,
           action: l.action || undefined,
@@ -149,7 +162,7 @@ export function AnnouncementConfigCard() {
 
         <div>
           <label className={labelCls}>官方网址（蓝色提示条第一行）</label>
-          <input className={inputCls} value={cfg.official_url ?? ''} onChange={(e) => set('official_url', e.target.value)} placeholder="例如：zhihe.shop" />
+          <input className={inputCls} value={cfg.official_url ?? ''} onChange={(e) => set('official_url', e.target.value)} placeholder="默认 zhihebot.shop" />
         </div>
 
         <div>
@@ -165,6 +178,14 @@ export function AnnouncementConfigCard() {
         </div>
 
         {/* 渠道按钮 */}
+        <div>
+          <label className={labelCls}>公告商标图片（留空使用商城品牌图）</label>
+          <ImageUploadField purpose="announcement" value={cfg.logo_url ?? ''} onChange={(value) => set('logo_url', value)} onUploadingChange={onUploadingChange} />
+        </div>
+        <label className={labelCls}>确认按钮文案
+          <input className={inputCls} value={cfg.cta_label ?? ''} onChange={(e) => set('cta_label', e.target.value)} placeholder="我知道了" />
+        </label>
+
         <div>
           <div className="mb-2 flex items-center justify-between">
             <label className={`${labelCls} mb-0`}>渠道按钮（按顺序从上到下排列）</label>
@@ -187,11 +208,12 @@ export function AnnouncementConfigCard() {
                     <select className={`${inputCls} sm:w-36`} value={l.icon ?? ''} onChange={(e) => patchLink(i, { icon: e.target.value })}>
                       {ICON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
-                    <button onClick={() => removeLink(i)} title="删除该按钮"
+                    <button onClick={() => removeLink(i)} disabled={uploading > 0} title="删除该按钮"
                       className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-danger hover:text-danger">
                       <Trash2 size={14} />
                     </button>
                   </div>
+                  <input className={`${inputCls} mt-2`} value={l.description ?? ''} onChange={(e) => patchLink(i, { description: e.target.value })} placeholder="渠道副标题（选填）" />
                   {opt && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{opt.hint}</p>}
                   {act === 'qq_group' ? (
                     <>
@@ -209,19 +231,17 @@ export function AnnouncementConfigCard() {
                   {act === 'url' ? (
                     <input className={`${inputCls} mt-2`} value={l.url} onChange={(e) => patchLink(i, { url: e.target.value })} placeholder="跳转链接 https://…" />
                   ) : (
-                    <input className={`${inputCls} mt-2`} value={l.url} onChange={(e) => patchLink(i, { url: e.target.value })} placeholder="备用网页链接（选填，二维码也打不开时可跳这里）" />
+                    <input className={`${inputCls} mt-2`} value={l.url} onChange={(e) => patchLink(i, { url: e.target.value })} placeholder={act === 'qq_group' ? 'QQ 官方加群链接 https://qun.qq.com/universal-share/…（优先使用）' : '备用网页链接（选填）'} />
                   )}
-                  {act !== 'url' && act !== 'mailto' && (
-                    <div className="mt-2.5">
-                      <p className="mb-1.5 text-[11px] font-semibold text-muted-foreground">二维码图片（兜底展示用）</p>
-                      <ImageUploadField value={l.qr_url ?? ''} onChange={(v) => patchLink(i, { qr_url: v })} />
-                      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                        {act === 'qq_group' ? '不填 key 也能保存，但手机端点按钮只会弹二维码；填了 key 才能一键拉起 QQ 直达加群页。二维码供电脑端或拉起失败时扫码，建议一并上传。'
-                          : act === 'wechat' ? '微信无法从网页直达加好友页，此二维码是主要方式 —— 请务必上传个人/客服微信的二维码。'
-                          : '点击按钮后弹出这张二维码，顾客长按识别或截图再扫。'}
-                      </p>
-                    </div>
-                  )}
+                  <div className="mt-2.5">
+                    <p className="mb-1.5 text-[11px] font-semibold text-muted-foreground">二维码图片（兜底展示用）</p>
+                    <ImageUploadField purpose="qr" value={l.qr_url ?? ''} onChange={(v) => patchLink(i, { qr_url: v })} onUploadingChange={onUploadingChange} />
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                      {act === 'qq_group' ? '手机优先打开 QQ 加群页。上传二维码后，客户也可以点右侧二维码图标扫码。'
+                        : act === 'wechat' ? '微信无法从网页直达加好友页，此二维码是主要方式 —— 请务必上传个人/客服微信的二维码。'
+                        : '点击按钮后弹出这张二维码，顾客长按识别或截图再扫。'}
+                    </p>
+                  </div>
                 </div>
               );
             })}
@@ -231,7 +251,7 @@ export function AnnouncementConfigCard() {
 
       </div>
 
-      <button onClick={save} disabled={saving}
+      <button onClick={save} disabled={saving || uploading > 0}
         className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60">
         {saving && <Loader2 size={14} className="animate-spin" />}
         {saving ? '保存中…' : '保存公告弹窗设置'}

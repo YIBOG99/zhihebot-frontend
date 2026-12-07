@@ -13,6 +13,23 @@ export function isIOS(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
+export function getWebUrl(value?: string): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+export function getQQShareUrl(value?: string): string | null {
+  const link = getWebUrl(value);
+  if (!link) return null;
+  const url = new URL(link);
+  return url.protocol === 'https:' && !url.port &&
+    ((url.hostname === 'qun.qq.com' && url.pathname.startsWith('/universal-share/')) ||
+     (url.hostname === 'qm.qq.com' && url.pathname !== '/')) ? link : null;
+}
+
 /** 从 url 里提取 Telegram 用户名（t.me/xxx），失败返回空串 */
 function tgUsername(url: string): string {
   const m = url.trim().match(/t\.me\/([A-Za-z0-9_]{3,})/);
@@ -48,34 +65,27 @@ export function launchChannel(link: AnnouncementLink): LaunchResult {
     case 'qq_group': {
       // join_key 是群主在 qun.qq.com/join.html 生成的加群密钥（iPhone/Android 代码里同一串 key，通用）；
       // account_id 存的是 QQ 群号，仅用于展示与复制。腾讯不支持仅凭群号免密加群。
-      const key = (link.join_key ?? '').replace(/\s/g, '');
-      // 腾讯 universal-share 是用户提供的完整加群链接；优先交给手机系统处理 Universal Link，
-      // 让已安装 QQ 的设备尽可能直接进入对应群聊/加群页面。
-      const shareUrl = (link.url ?? '').trim();
-      if (!key && shareUrl.startsWith('https://qun.qq.com/universal-share/')) {
-        if (mobile) {
-          jumpScheme(shareUrl);
-          return { handled: true, notice: '正在打开 QQ 加群页面…' };
-        }
-        window.open(shareUrl, '_blank', 'noopener');
+      const key = (link.join_key ?? '').trim();
+      const shareUrl = getQQShareUrl(link.url);
+      if (shareUrl) {
+        if (mobile) jumpScheme(shareUrl);
+        else window.open(shareUrl, '_blank', 'noopener');
         return { handled: true };
       }
-      if (!key) {
-        console.log('[channel-launch] qq_group 未配置加群 key，走二维码兜底');
-        return { handled: false, notice: '尚未配置加群链接，请联系店主' };
-      }
+      if (!key) return { handled: false, notice: link.qr_url ? undefined : '加群入口尚未配置' };
+
+      const encodedKey = encodeURIComponent(key);
+      const inner = `https://qm.qq.com/cgi-bin/qm/qr?from=app&jump_from=webapi&k=${encodedKey}`;
       if (mobile) {
-        // iOS 用 mqqapi://、Android 用 mqqopensdkapi://，均带 key 直达「申请加群」页
-        const inner = `http://qm.qq.com/cgi-bin/qm/qr?from=app&jump_from=webapi&k=${key}`;
-        const deep = isIOS() ? `mqqapi://card/show_pslcard?src_type=internal&version=1&uin=${accountId || ''}&key=${key}&card_type=group&source=external`
+        const deep = isIOS()
+          ? `mqqapi://card/show_pslcard?src_type=internal&version=1&uin=${encodeURIComponent(accountId)}&key=${encodedKey}&card_type=group&source=external`
           : `mqqopensdkapi://bizAgent/qm/qr?url=${encodeURIComponent(inner)}`;
-        console.log('[channel-launch] qq_group 拉起', { ios: isIOS(), hasKey: true, deep });
         jumpScheme(deep);
-        return { handled: false, notice: '正在打开 QQ…若没弹出确认，请长按识别二维码加群' };
+        return { handled: true, notice: '正在打开 QQ 加群页' };
       }
-      // 桌面端：scheme 基本被浏览器拦截，直接展示二维码让顾客用手机扫
-      console.log('[channel-launch] qq_group 桌面端走二维码兜底', { hasKey: true });
-      return { handled: false, notice: '电脑端请长按或截图二维码，用手机 QQ 扫码加群' };
+      if (link.qr_url) return { handled: false };
+      window.open(inner, '_blank', 'noopener');
+      return { handled: true };
     }
     case 'wechat': {
       // 硬事实：微信官方未开放「网页拉起→直达加好友页」的能力。weixin:// 只能到微信首页；
@@ -104,7 +114,7 @@ export function launchChannel(link: AnnouncementLink): LaunchResult {
     }
     default: {
       // 普通外链：Telegram 链接在手机上优先换 tg:// 直拉客户端
-      const u = link.url.trim();
+      const u = getWebUrl(link.url);
       if (!u) return { handled: false, notice: '店主尚未配置该渠道链接' };
       const tg = tgUsername(u);
       if (tg && mobile) {
