@@ -1,3 +1,4 @@
+import { EventHorizon } from '@/components/EventHorizon';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, ChevronRight, Sparkles, Zap } from 'lucide-react';
 import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
@@ -59,7 +60,7 @@ export function HomePage() {
   return (
     <main className="quantum-home min-h-screen bg-background">
       <section className="quantum-hero relative overflow-hidden border-b border-border">
-        <img className="horizon-art" src="/visuals/event-horizon.webp" width="1120" height="840" alt="" fetchPriority="high" />
+        <EventHorizon />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-16 sm:px-6 sm:pb-20 sm:pt-20 lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-24 lg:pt-24">
           <div className="relative z-10 max-w-4xl home-hero-copy">
             <div className="hero-kicker">
