@@ -165,6 +165,7 @@ export interface PaymentChannels {
   alipay_primary?: { qr_url?: string; pay_url?: string; deep_link?: string; name?: string; note?: string };
   alipay?: { account?: string; name?: string; note?: string; qr_url?: string };
   usdt?: { network?: string; address?: string; note?: string };
+  wechat_backup?: { qr_url?: string };
   wechat?: { qr_url?: string; account_name?: string; note?: string };
   /** 支付宝个人经营码通道：钱直接进店主个人账户，无自动对账，靠人工核账发卡 */
   alipay_qr?: { qr_url?: string; pay_url?: string; name?: string; note?: string };

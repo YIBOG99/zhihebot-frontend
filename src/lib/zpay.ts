@@ -41,7 +41,7 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
       ...channel,
       label: channel.id === 'wechat' ? '微信支付' : channel.label,
       badge: '自动核账',
-      desc: channel.id === 'wechat' ? '前往 ZPAY 网页收银台使用微信付款，到账后自动核账。' : '跳转到支付平台，到账后自动处理订单。',
+      desc: channel.id === 'wechat' ? '微信网页支付（H5），需服务商开通。到账后自动核账。' : '跳转到支付平台，到账后自动处理订单。',
     };
   });
 }
@@ -88,7 +88,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
-    if (checkout.error === 'WECHAT_H5_UNAVAILABLE') throw new Error('此订单暂时无法打开微信网页支付。若已扣款请先查单，未付款可联系客服更换付款方式。');
+    if (checkout.error === 'WECHAT_H5_UNAVAILABLE') throw new Error('服务商未提供可用的微信 H5 入口。已扣款请先查单。确认未扣款后，可取消订单并重新下单选择其他方式。');
     if (checkout.error === 'WECHAT_CREATE_REJECTED') throw new Error('服务商未受理微信 H5 付款请求，请联系客服核实通道状态。');
     if (checkout.error === 'ACCESS_BLOCKED') throw new Error('当前设备或账号暂时无法购买，请联系客服。');
     if (checkout.error === 'DEVICE_REQUIRED') throw new Error('请刷新页面后重新发起付款。');

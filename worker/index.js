@@ -115,11 +115,11 @@ async function customerOperation(request,env,operation) {
   if((operation==="lookup" || operation==="cancel") && (!validOrder || typeof input._contact!=="string" || input._contact.length>254 ||
    typeof input._password_hash!=="string" || !/^[a-f0-9]{64}$/.test(input._password_hash)))
    return json({message:"请检查查询信息"},400);
-  if((operation==="balance" || (operation==="orders" && input._order_id!=null)) && !validOrder)return json({message:"请检查订单号"},400);
+  if((operation==="balance" || operation==="wechat-backup" || (operation==="orders" && input._order_id!=null)) && !validOrder)return json({message:"请检查订单号"},400);
   if(operation==="recharge" && (typeof input._amount!=="number" || input._amount<1 || input._amount>9999))
    return json({message:"请检查充值金额"},400);
   const buyer=await userId(request);
-  if(!buyer && (!["lookup","cancel"].includes(operation) || request.headers.has("Authorization")))
+  if(!buyer && (!["lookup","cancel","wechat-backup"].includes(operation) || request.headers.has("Authorization")))
    return json({message:"请重新登录"},401);
   const db=database(env);
   if(operation==="cancel"){
@@ -129,11 +129,17 @@ async function customerOperation(request,env,operation) {
    });
    return error?json({message:error},422):json({data:null});
   }
-  if(operation==="balance" || operation==="recharge"){
+  if(operation==="balance" || operation==="recharge" || operation==="wechat-backup"){
    const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY?.trim());
    if(!device)return json({message:"请刷新页面后重试"},400);
    if(await db("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:input._order_id??null}))
     return json({message:"当前设备或账号暂时无法购买，请联系客服"},403);
+  }
+  if(operation==="wechat-backup"){
+   const data=await db("rpc/worker_open_wechat_backup",{
+    _order_id:input._order_id,_buyer:buyer,_hash:typeof input._password_hash==="string"?input._password_hash:null,
+   });
+   return data?json({data}):json({message:"当前订单无法使用微信备用通道，请核对订单状态"},422);
   }
   const result=await db("rpc/worker_customer_operation",{
    _operation:operation,_ip:clientIp(request),_buyer:buyer,_input:input,
@@ -236,7 +242,7 @@ export default {
    const payment=paymentRuntime({db:database(env),userId});
    ctx.waitUntil(payment.notify(request.url,env.ZPAY_KEY).catch(()=>console.warn("ZPAY signed return could not complete")));
   }
-  const operation=/^\/api\/zpay\/customer\/(lookup|cancel|recharge|balance|orders)$/.exec(path)?.[1];
+  const operation=/^\/api\/zpay\/customer\/(lookup|cancel|recharge|balance|orders|wechat-backup)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
   if(path==="/api/zpay/usdt/config")return request.method==="GET"
    ? json(usdtConfiguration(env))

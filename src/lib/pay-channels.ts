@@ -3,7 +3,7 @@
 import type { CheckoutChannelRules, PaymentChannels } from '@/lib/types';
 import { isAlipayPayLink } from '@/lib/alipay-deeplink';
 
-export type PayChannel = 'balance' | 'alipay' | 'wechat' | 'alipay_qr' | 'alipay_manual' | 'usdt';
+export type PayChannel = 'balance' | 'alipay' | 'wechat' | 'wechat_backup' | 'alipay_qr' | 'alipay_manual' | 'usdt';
 
 /** 静态收款类通道的独立收银页路径（URL 只带 order + amount，页面自行回读时限） */
 export const CASHIER_PATH: Partial<Record<PayChannel, string>> = {
@@ -80,6 +80,10 @@ export const PAY_CHANNELS: ChannelMeta[] = [
     desc: '跳转到微信收款页，扫描店主收款码按金额付款并备注订单号，核账后发卡。',
   },
   {
+    id: 'wechat_backup', label: '微信支付（备用）', badge: '扫码付款', icon: 'message', tone: 'success',
+    hasFee: false, desc: '使用微信扫码付款，到账后由管理员核账并交付。',
+  },
+  {
     id: 'usdt', label: 'USDT', badge: '链上转账', icon: 'coins', tone: 'warning',
     hasFee: false,
     desc: '复制收款地址后在交易所提币，链上确认后店主核账发卡（通常需数分钟至数小时）。',
@@ -130,6 +134,7 @@ export function toChannelId(raw: string): PayChannel {
 export function isChannelConfigured(id: PayChannel, payment?: PaymentChannels): boolean {
   switch (id) {
     case 'balance': return true;
+    case 'wechat_backup': return /^https:\/\/\S+$/.test(payment?.wechat_backup?.qr_url ?? '');
     case 'wechat': return Boolean(payment?.wechat?.qr_url);
     case 'alipay_qr': return Boolean(payment?.alipay_qr?.qr_url || '/payment-codes/payment-qr-2.png');
     case 'alipay_manual': return Boolean(payment?.alipay?.qr_url || payment?.alipay?.account);
@@ -173,8 +178,8 @@ export function feeSuffixOf(id: PayChannel, rate: number): string {
 export const PAYMENT_LABEL: Record<string, string> = {
   zpay_alipay1: '支付宝1',
   zpay_alipay2: '支付宝2',
-  zpay_wechat: '微信支付',
   wechat_backup: '微信支付（备用）',
+  zpay_wechat: '微信支付',
   balance: '账户余额支付',
   alipay: '支付宝1',
   alipay_online: '支付宝1',
