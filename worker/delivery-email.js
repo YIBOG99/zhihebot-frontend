@@ -1,6 +1,6 @@
 const SITE_URL = "https://zhihebot.shop";
 const channels = {
-  zpay_alipay1: "支付宝1", zpay_alipay2: "支付宝2", zpay_wechat: "微信支付",
+  alipay_backup: "支付宝（备用）", zpay_alipay1: "支付宝1", zpay_alipay2: "支付宝2", zpay_wechat: "微信支付",
   alipay: "支付宝1", alipay_qr: "支付宝2", alipay_manual: "支付宝3",
   wechat: "微信支付", usdt: "USDT（链上）", balance: "钱包余额",
 };

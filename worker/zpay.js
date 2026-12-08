@@ -38,7 +38,7 @@ export function amountToCents(value) {
  if(!Number.isSafeInteger(n)||n<=0) throw new Error("INVALID_AMOUNT");
  return n;
 }
-async function requestJson(url,options={},fetcher=fetch) {
+export async function requestJson(url,options={},fetcher=fetch) {
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),15000);
  try {

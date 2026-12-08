@@ -93,9 +93,9 @@ export function useMyWallet(enabled = true) {
 }
 
 /** 余额支付（order_pay_with_balance 标量 TEXT：NULL=成功）。失败文案直接透出给用户 */
-export async function payWithBalance(orderId: string): Promise<{ ok: boolean; message: string }> {
+export async function payWithBalance(orderId: string, expectedAmount?: number): Promise<{ ok: boolean; message: string }> {
   try {
-    const message = await customerOperation<string | null>('balance', { _order_id: orderId });
+    const message = await customerOperation<string | null>('balance', { _order_id: orderId, expectedAmount });
     return message ? { ok: false, message } : { ok: true, message: '余额支付成功' };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : '余额支付暂不可用' };

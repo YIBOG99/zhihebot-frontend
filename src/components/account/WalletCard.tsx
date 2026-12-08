@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { customerOperation } from '@/lib/customer-operation';
+import { useSiteSettings } from '@/lib/queries';
 import { useZpayEnabled } from '@/lib/zpay';
 import { useState } from 'react';
 import { PiggyBank, Loader2, ArrowDownLeft, ArrowUpRight, RotateCcw, History, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -24,7 +25,8 @@ function fmtTime(iso: string) {
 export function WalletCard() {
   const { data: wallet, isLoading, isError, refetch } = useMyWallet(true);
   const navigate = useNavigate();
-  const zpay = useZpayEnabled();
+  const primaryEnabled = useZpayEnabled();
+  const zpay = useSiteSettings().data?.checkout_channels?.alipay_backup?.enabled || primaryEnabled;
   const [amount, setAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showAll, setShowAll] = useState(false);

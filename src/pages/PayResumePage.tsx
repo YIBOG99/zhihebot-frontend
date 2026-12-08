@@ -40,16 +40,16 @@ export function PayResumePage() {
   const pending = !!order && isAwaitingPayment(order);
   const timedOut = expired || (!!order?.expires_at && Date.parse(order.expires_at) <= Date.now());
   const backupBound = order?.payment_method === 'wechat_backup';
-  const canPay = pending && !timedOut && enabled && !backupBound && !backupQuote;
+  const canPay = pending && !timedOut && !backupBound && !backupQuote;
   const rules = settings?.checkout_channels;
   const canOpenBackup = order && pending && !timedOut && !order.is_recharge && !attempt &&
     isChannelConfigured('wechat_backup', settings?.payment) &&
     (backupBound || (!order.payment_method && isPaymentVisible('wechat_backup', rules)));
-  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat'] : product?.payment_methods ?? [])
+  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat', 'alipay_backup'] : product?.payment_methods ?? [], enabled)
     .filter(({ id: channel }) => order?.payment_method !== 'usdt' && (!bound || channel === bound));
-  const fee = (channel: CheckoutChannel) => bound ? Number(order?.channel_fee ?? 0)
+  const fee = (channel: CheckoutChannel | 'balance' | 'wechat_backup') => (bound || backupBound) ? Number(order?.channel_fee ?? 0)
     : checkoutChannelFee(Number(order?.amount ?? 0), rules?.[channel]?.rate ?? 0);
-  const payable = (channel: CheckoutChannel) => Number((Number(order?.amount ?? 0) + (bound ? 0 : fee(channel))).toFixed(2));
+  const payable = (channel: CheckoutChannel | 'balance' | 'wechat_backup') => Number((Number(order?.amount ?? 0) + ((bound || backupBound) ? 0 : fee(channel))).toFixed(2));
 
   async function check() {
     if (!attempt || checking) return;
@@ -88,7 +88,7 @@ export function PayResumePage() {
                   : order.status === 'paid_pending_delivery' ? (order.is_recharge ? '已确认收款，正在入账。' : '已确认收款，正在等待交付。')
                   : attempt ? '暂未核实到账。如果已经付款，请先查询结果。'
                   : timedOut ? '已超过支付时限。如需购买，可返回商品页重新下单。'
-                  : (!enabled || channels.length === 0) && !canOpenBackup ? '暂无可用支付方式，订单已保留。'
+                  : (channels.length === 0) && !canOpenBackup ? '暂无可用支付方式，订单已保留。'
                   : '请选择支付方式，无需重新下单。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-3 text-sm">
@@ -100,27 +100,27 @@ export function PayResumePage() {
                     try { setBackupQuote(await openWechatBackup(order.id)); }
                     catch (error) { toast.error(error instanceof Error ? error.message : '暂时无法打开收款码'); }
                     finally { setBusy(false); void orderQuery.refetch(); }
-                  }}>微信支付（备用）</button>}
+                  }}>微信支付（备用） · 手续费 ¥{fee('wechat_backup').toFixed(2)} · 应付 ¥{payable('wechat_backup').toFixed(2)}</button>}
                 {attempt && pending && <button type="button" onClick={() => void check()} disabled={busy || checking}
                   className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">
                   {checking ? '正在查询…' : '查询付款结果'}
                 </button>}
-                {canPay && isPaymentVisible('balance', rules) && !attempt && !bound && !order.is_recharge && channels.length > 0 && Number(wallet?.available ?? 0) >= Number(order.amount) && (
+                {canPay && isPaymentVisible('balance', rules) && !attempt && !bound && !order.is_recharge && channels.length > 0 && Number(wallet?.available ?? 0) >= payable('balance') && (
                   <button type="button" className="spec-chip" disabled={busy || checking} onClick={async () => {
                     if (!balanceArmed) { setBalanceArmed(true); return; }
                     setBusy(true);
                     try {
-                      const result = await payWithBalance(order.id);
+                      const result = await payWithBalance(order.id, payable('balance'));
                       if (!result.ok) { toast.error(result.message); return; }
                       toast.success('余额支付成功');
                       await orderQuery.refetch();
                     } catch { toast.error('余额支付暂不可用，请重试'); }
                     finally { setBusy(false); setBalanceArmed(false); }
-                  }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'}</button>
+                  }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'} · 手续费 ¥{fee('balance').toFixed(2)} · 应付 ¥{payable('balance').toFixed(2)}</button>
                 )}
                 {usdtEnabled && (pending || ['timeout_auto','customer_cancel'].includes(order.close_reason ?? '')) && !order.is_recharge && (order.payment_method === 'usdt' ||
                   (!timedOut && isPaymentVisible('usdt', rules) && !order.payment_method && product?.payment_methods?.includes('usdt'))) && (
-                  <UsdtPayment order={order.id} orderClosed={order.status === 'closed'} canCreate={!timedOut && order.payment_method !== 'usdt'}
+                  <UsdtPayment baseAmount={Number(order.amount)} order={order.id} orderClosed={order.status === 'closed'} canCreate={!timedOut && order.payment_method !== 'usdt'}
                     onVerified={() => void orderQuery.refetch()} />
                 )}
                 {canPay && channels.map((channel) => (

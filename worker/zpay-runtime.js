@@ -1,3 +1,4 @@
+import { CHPAY_PID, chpayCheckout, matchesChpay, queryChpay } from "./chpay.js";
 import { CHANNELS, PID, amountToCents, buildCheckout, parseNotification, queryPayment, queryPaymentByTrade, validatePaidNotification, verifySignature } from "./zpay.js";
 
 export function ready(env) {
@@ -29,7 +30,10 @@ function issue(error) {
     ? message.toLowerCase() : "temporarily_unavailable";
 }
 
-export function paymentRuntime({ db, userId, digest, query = queryPayment, queryTrade = queryPaymentByTrade }) {
+export function paymentRuntime({ db, userId, digest, query = queryPayment, queryTrade = queryPaymentByTrade, chpayQuery = queryChpay }) {
+  let merchantKey;
+  const chpayKey = () => merchantKey ??= db("rpc/worker_chpay_secret", {});
+
   async function fulfill(attempt) {
     return db("rpc/zpay_fulfill_verified_checkout", { _provider_order_no: attempt.provider_order_no });
   }
@@ -53,6 +57,13 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
   async function reconcile(attempt, key, tradeNo) {
     if (attempt.state === "paid") {
       return await fulfill(attempt);
+    } else if (attempt.channel === "alipay_backup") {
+      const key = await chpayKey();
+      if (!key) return "temporarily_unavailable";
+      const evidence = await chpayQuery(attempt.provider_order_no, key);
+      if (matchesChpay(evidence, attempt) && (!tradeNo || tradeNo === evidence.trade_no))
+        return await settle(attempt, evidence.trade_no) ? "confirmed" : "record_rejected";
+      return "gateway_unconfirmed";
     } else {
       const data = tradeNo ? await queryTrade(tradeNo,key) : await query(attempt.provider_order_no, key);
       if (matchQuery(data, attempt) && (!tradeNo || data.trade_no===tradeNo)) {
@@ -83,11 +94,13 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
       const content = await request.text();
       if (content.length > 2048) return null;
       const { channel, orderNo, passwordHash, expectedAmount } = JSON.parse(content) ?? {};
-      if (!Object.hasOwn(CHANNELS, channel) || typeof orderNo !== "string" ||
+      if ((!Object.hasOwn(CHANNELS, channel) && channel !== "alipay_backup") || typeof orderNo !== "string" ||
           !/^ZH[0-9]{8}[A-Z0-9]{6}$/.test(orderNo)) return null;
       if (expectedAmount !== undefined && (typeof expectedAmount !== "number" || !Number.isFinite(expectedAmount) || expectedAmount <= 0)) return null;
       const user = await userId(request);
       if (pilot && !user) return null;
+      const backupKey = channel === "alipay_backup" ? await chpayKey() : null;
+      if (channel === "alipay_backup" && !backupKey) return { error: "CHANNEL_HIDDEN" };
       const result = await db("rpc/zpay_start_hosted_checkout", {
         _order_id: orderNo,
         _channel: channel,
@@ -96,6 +109,8 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
         _lookup_hash: !pilot && typeof passwordHash === "string" && /^[a-f0-9]{64}$/.test(passwordHash) ? passwordHash : null,
       });
       if (!result?.provider_order_no) return result ?? null;
+      if (result.channel !== channel) return null;
+      if (channel === "alipay_backup") return chpayCheckout({...result, order_id: orderNo}, backupKey, digest);
       return buildCheckout({
         channel: result.channel,
         orderNo: result.provider_order_no,
@@ -132,11 +147,24 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
       return settle(attempt, evidence.trade_no);
     },
 
+    async chpayNotify(url) {
+      if (url.length > 4096) return false;
+      const fields = parseNotification(url);
+      if (fields.pid !== CHPAY_PID || fields.trade_status !== "TRADE_SUCCESS" || fields.type !== "alipay") return false;
+      const key = await chpayKey();
+      if (!key || !await verifySignature(fields, key, digest)) return false;
+      const attempt = await find(fields.out_trade_no);
+      if (!attempt || !matchesChpay({ ...fields, status: 1, code: 1 }, attempt)) return false;
+      if (["paid","settled","review"].includes(attempt.state) && attempt.provider_trade_no === fields.trade_no) return true;
+      const evidence = await chpayQuery(attempt.provider_order_no, key);
+      return matchesChpay(evidence, attempt) && evidence.trade_no === fields.trade_no && settle(attempt, evidence.trade_no);
+    },
+
     async status(orderNo, key) {
       let attempt = await find(orderNo);
       if (!attempt) return null;
       let check;
-      if (key && attempt.state === "created" &&
+      if ((key || attempt.channel === "alipay_backup") && attempt.state === "created" &&
           (!attempt.last_checked_at || Date.now() - Date.parse(attempt.last_checked_at) >= 30000)) {
         const claimed = await db("rpc/zpay_claim_return_check", { _provider_order_no: orderNo });
         if (claimed) {

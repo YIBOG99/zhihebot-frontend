@@ -216,7 +216,7 @@ export function CheckoutPage() {
   /** 手续费率（后台可调，非法值回退 4.6%） */
   const isRecharge = product.id.startsWith('recharge-');
   const rules = settings?.checkout_channels;
-  const externalChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
+  const externalChannels = availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? [], zpay);
   if (!isRecharge && isPaymentVisible('wechat_backup', rules) && isChannelConfigured('wechat_backup', settings?.payment)) {
     externalChannels.push(PAY_CHANNELS.find(channel => channel.id === 'wechat_backup')!);
   }
@@ -232,6 +232,7 @@ export function CheckoutPage() {
   const cleanEmail = email.trim();
   const validEmail = cleanEmail.length <= 254 && /^[A-Za-z0-9_+%'-]+(\.[A-Za-z0-9_+%'-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(cleanEmail);
   const rateOf = (c: PayChannel) => rules?.[c as CheckoutChannel]?.rate ?? 0;
+  const balanceDue = Number(((result?.amount ?? total) + checkoutChannelFee(result?.amount ?? total, rateOf('balance'))).toFixed(2));
   const balanceAvailable = wallet?.available ?? 0;
 
   /** 推荐角标是否展示（后台 recommend.enabled，缺省视为开启） */
@@ -338,8 +339,8 @@ export function CheckoutPage() {
     if (!result) return;
     console.log('[Checkout] pick channel', { order: result.orderNo, channel: c, hasPwHash: Boolean(orderPwHash), loggedIn: Boolean(user) });
     if (c === 'balance') {
-      if (balanceAvailable < result.amount) {
-        toast.error(`余额不足，当前可用 ¥${balanceAvailable.toFixed(2)}，本单应付 ¥${result.amount.toFixed(2)}`);
+      if (balanceAvailable < balanceDue) {
+        toast.error(`余额不足，当前可用 ¥${balanceAvailable.toFixed(2)}，本单应付 ¥${balanceDue.toFixed(2)}`);
         return;
       }
       setPayChannel('balance');
@@ -358,7 +359,7 @@ export function CheckoutPage() {
         scrollToTopNow();
         return;
       }
-      if (zpay) { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
+      if (zpay || c === 'alipay_backup') { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
       const r = await switchOrderChannel(result.orderNo, c, orderPwHash);
       console.log('[Checkout] switch channel', { order: result.orderNo, channel: c, ok: r.ok, amount: r.amount, msg: r.message });
       if (!r.ok) { toast.error(r.message); return; }
@@ -378,7 +379,7 @@ export function CheckoutPage() {
     if (!result) return;
     setBalancePaying(true);
     try {
-      const r = await payWithBalance(result.orderNo);
+      const r = await payWithBalance(result.orderNo, balanceDue);
       if (r.ok) {
         toast.success(isRecharge ? '余额扣除成功' : '支付成功，卡密已发放');
         scrollToTopNow();
@@ -466,17 +467,17 @@ export function CheckoutPage() {
                     <span className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
                       <Icon size={16} className={TONE_TEXT[c.tone]} /> {c.label}
                       <span className={`text-[11px] font-semibold ${rateOf(c.id) > 0 ? 'text-warning' : 'text-success'}`}>
-                        {rateOf(c.id) ? `（手续费率 ${rateOf(c.id)}%）` : '（免手续费）'}
+                        {c.id === 'usdt' ? '（按网络计费）' : rateOf(c.id) ? `（手续费率 ${rateOf(c.id)}%）` : '（免手续费）'}
                       </span>
                       {recOn && c.recommended && (
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{recLabel}</span>
                       )}
                     </span>
                     <span className="text-xs leading-relaxed text-muted-foreground">{c.desc}</span>
-                    <span className="text-xs text-muted-foreground">手续费 ¥{feeAmt.toFixed(2)} · 应付 ¥{(result.amount + feeAmt).toFixed(2)}</span>
+                    {c.id !== 'usdt' && <span className="text-xs text-muted-foreground">手续费 ¥{feeAmt.toFixed(2)} · 应付 ¥{(result.amount + feeAmt).toFixed(2)}</span>}
                     {c.id === 'balance' && (
-                      <span className={`text-[11px] font-semibold ${balanceAvailable < result.amount ? 'text-warning' : 'text-success'}`}>
-                        可用余额 ¥{balanceAvailable.toFixed(2)}{balanceAvailable < result.amount ? ' · 余额不足' : ''}
+                      <span className={`text-[11px] font-semibold ${balanceAvailable < balanceDue ? 'text-warning' : 'text-success'}`}>
+                        可用余额 ¥{balanceAvailable.toFixed(2)}{balanceAvailable < balanceDue ? ' · 余额不足' : ''}
                       </span>
                     )}
                   </button>
@@ -497,21 +498,21 @@ export function CheckoutPage() {
               </p>
               <div className="mt-3 space-y-1.5 text-sm">
                 <div className="flex justify-between"><span className="text-muted-foreground">当前可用余额</span><span className="font-mono text-foreground">¥{balanceAvailable.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">本单应付</span><span className="font-mono font-bold text-primary">¥{result.amount.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">支付后剩余</span><span className="font-mono text-muted-foreground">¥{Math.max(0, balanceAvailable - result.amount).toFixed(2)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">本单应付</span><span className="font-mono font-bold text-primary">¥{balanceDue.toFixed(2)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">支付后剩余</span><span className="font-mono text-muted-foreground">¥{Math.max(0, balanceAvailable - balanceDue).toFixed(2)}</span></div>
               </div>
-              {balanceAvailable < result.amount ? (
+              {balanceAvailable < balanceDue ? (
                 <div className="mt-4 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-warning">
-                  余额不足，还差 ¥{(result.amount - balanceAvailable).toFixed(2)}。请先<Link to="/account" className="underline font-semibold mx-1">充值余额</Link>或更换其他支付方式。
+                  余额不足，还差 ¥{(balanceDue - balanceAvailable).toFixed(2)}。请先<Link to="/account" className="underline font-semibold mx-1">充值余额</Link>或更换其他支付方式。
                 </div>
               ) : (
                 <button onClick={() => void handleBalancePay()} disabled={balancePaying}
                   className="btn-sheen mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.99] disabled:opacity-60">
                   {balancePaying ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                  {balancePaying ? '正在扣款…' : `确认使用余额支付 ¥${result.amount.toFixed(2)}`}
+                  {balancePaying ? '正在扣款…' : `确认使用余额支付 ¥${balanceDue.toFixed(2)}`}
                 </button>
               )}
-              <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">余额支付免渠道手续费，扣款后按商品规则交付。</p>
+              <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">含渠道手续费 ¥{feeOf('balance').toFixed(2)}，扣款后按商品规则交付。</p>
             </div>
             <button onClick={() => setPayChannel('choose')} className="text-xs text-muted-foreground hover:text-foreground transition-colors">← 更换支付方式</button>
           </div>
@@ -569,7 +570,7 @@ export function CheckoutPage() {
         {/* USDT —— 独立通道，仅展示链上收款地址 */}
         {!paymentFinalized && payChannel === 'usdt' && (
           <div className="mt-6">
-            <UsdtPayment order={result.orderNo} passwordHash={orderPwHash} canCreate={!payExpired}
+            <UsdtPayment baseAmount={result.amount} order={result.orderNo} passwordHash={orderPwHash} canCreate={!payExpired}
               onVerified={() => setGatewayProgress('paid')} />
             <button type="button" className="mt-2 text-xs text-muted-foreground" onClick={() => setPayChannel('choose')}>返回支付方式</button>
           </div>

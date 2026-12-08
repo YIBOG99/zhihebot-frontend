@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { supabase } from '@/supabase/client';
 import { CHANNEL_CARD_BASE, isUsdtNetworkVisible, usdtNetworkIds, usdtNetworkNames, type UsdtNetwork } from '@/lib/pay-channels';
+import { checkoutChannelFee } from '@/lib/zpay';
 import { useSiteSettings } from '@/lib/queries';
 
 type Quote = { network: UsdtNetwork; recipient: string; amount_units: number; cny_rate: number; expires_at: string; verified_at: string | null };
@@ -28,8 +29,8 @@ export function useUsdtEnabled() {
   return useUsdtConfig().data?.enabled === true;
 }
 
-export function UsdtPayment({ order, passwordHash, canCreate = true, orderClosed = false, onVerified }: {
-  order: string; passwordHash?: string | null; canCreate?: boolean; orderClosed?: boolean; onVerified?: () => void;
+export function UsdtPayment({ order, baseAmount, passwordHash, canCreate = true, orderClosed = false, onVerified }: {
+  order: string; baseAmount: number; passwordHash?: string | null; canCreate?: boolean; orderClosed?: boolean; onVerified?: () => void;
 }) {
   const rules = useSiteSettings().data?.checkout_channels;
   const networks = canCreate ? usdtNetworkIds.filter(network => isUsdtNetworkVisible(network, rules)) : usdtNetworkIds;
@@ -85,7 +86,7 @@ export function UsdtPayment({ order, passwordHash, canCreate = true, orderClosed
     <h3 className="font-semibold">USDT 链上支付</h3>
     {!quote ? <div className="flex flex-wrap gap-2">
       {networks.map(network => <button key={network} type="button" className={CHANNEL_CARD_BASE}
-        disabled={busy} onClick={() => void check(network)}>{canCreate ? usdtNetworkNames[network] : `查看 ${usdtNetworkNames[network]} 报价`}</button>)}
+        disabled={busy} onClick={() => void check(network)}>{canCreate ? usdtNetworkNames[network] : `查看 ${usdtNetworkNames[network]} 报价`}{canCreate && <span className="text-xs text-muted-foreground">手续费 {rules?.[`usdt_${network}`]?.rate ?? 0}% · ¥{checkoutChannelFee(baseAmount, rules?.[`usdt_${network}`]?.rate ?? 0).toFixed(2)}</span>}</button>)}
       {networks.length === 0 && <p className="text-sm text-muted-foreground">当前没有开放的 USDT 网络。</p>}
     </div> : quote.verified_at ? <p className="text-sm text-success" role="status">链上到账已确认，可在订单详情查看交付进度。</p> : <>
       <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-4">

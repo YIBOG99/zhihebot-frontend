@@ -3,7 +3,7 @@
 import type { CheckoutChannelRules, PaymentChannels } from '@/lib/types';
 import { isAlipayPayLink } from '@/lib/alipay-deeplink';
 
-export type PayChannel = 'balance' | 'alipay' | 'wechat' | 'wechat_backup' | 'alipay_qr' | 'alipay_manual' | 'usdt';
+export type PayChannel = 'alipay_backup' | 'balance' | 'alipay' | 'wechat' | 'wechat_backup' | 'alipay_qr' | 'alipay_manual' | 'usdt';
 
 /** 静态收款类通道的独立收银页路径（URL 只带 order + amount，页面自行回读时限） */
 export const CASHIER_PATH: Partial<Record<PayChannel, string>> = {
@@ -32,8 +32,6 @@ export interface ChannelMeta {
   hasFee: boolean;
   /** Legacy static cashier without a live checkout integration. */
   legacyOnly?: boolean;
-  /** The active provider accepts a configurable fee, independent of legacy fees. */
-  configurableFee?: boolean;
 }
 
 /**
@@ -57,15 +55,15 @@ export const PAY_CHANNELS: ChannelMeta[] = [
   {
     id: 'balance', label: '账户余额支付', badge: '免手续费 · 秒发货', icon: 'piggybank', tone: 'success',
     hasFee: false,
-    desc: '直接用账户余额抵扣，免渠道手续费，付款后立即自动发放卡密。余额不足时请先充值。',
+    desc: '使用账户余额支付，付款后按商品规则交付。余额不足时请先充值。',
   },
   {
-    id: 'alipay', configurableFee: true, label: '支付宝1', badge: '深链优先 · 人工核账', icon: 'qrcode', tone: 'info',
+    id: 'alipay', label: '支付宝1', badge: '深链优先 · 人工核账', icon: 'qrcode', tone: 'info',
     hasFee: true, recommended: true,
     desc: '使用后台单独上传的支付宝收款码/收款链接；可识别有效收款链接时支持手机唤起支付宝，收款后由店主核账发卡。',
   },
   {
-    id: 'alipay_qr', configurableFee: true, label: '支付宝2', badge: '个人收款码 · 人工核账', icon: 'qrcode', tone: 'info',
+    id: 'alipay_qr', label: '支付宝2', badge: '个人收款码 · 人工核账', icon: 'qrcode', tone: 'info',
     hasFee: true, recommended: true,
     desc: '使用支付宝2独立收款码/链接；识别到有效支付宝收款链接时可尝试唤起 App，否则扫码付款并备注订单号，店主核账后发卡。',
   },
@@ -75,7 +73,11 @@ export const PAY_CHANNELS: ChannelMeta[] = [
     desc: '进入支付宝收款页按金额转账并备注订单号，店主核账后发卡（通常需数分钟至数小时）。',
   },
   {
-    id: 'wechat', configurableFee: true, label: '微信支付', badge: '扫码转账', icon: 'message', tone: 'success',
+    id: 'alipay_backup', label: '支付宝（备用）', badge: '自动核账', icon: 'qrcode', tone: 'info',
+    hasFee: true, desc: '前往景诺彩虹易支付收银台，到账后自动核账。',
+  },
+  {
+    id: 'wechat', label: '微信支付', badge: '扫码转账', icon: 'message', tone: 'success',
     hasFee: false,
     desc: '跳转到微信收款页，扫描店主收款码按金额付款并备注订单号，核账后发卡。',
   },
@@ -98,7 +100,7 @@ export const usdtNetworkIds = Object.keys(usdtNetworkNames) as UsdtNetwork[];
 /** Live payment methods also populate the admin visibility list. */
 export const MANAGED_PAYMENT_CHANNELS = PAY_CHANNELS
   .filter(channel => !channel.legacyOnly)
-  .flatMap<{ id: PaymentVisibilityKey; label: string; configurableFee?: boolean }>(channel => (
+  .flatMap<{ id: PaymentVisibilityKey; label: string }>(channel => (
     channel.id === 'usdt'
       ? usdtNetworkIds.map(network => ({ id: `usdt_${network}`, label: `USDT · ${usdtNetworkNames[network]}` }))
       : [channel]
@@ -122,6 +124,7 @@ export function isPaymentVisible(id: PaymentVisibilityKey, rules: CheckoutChanne
  */
 export function toChannelId(raw: string): PayChannel {
   const v = (raw ?? '').trim().toLowerCase();
+  if (v === 'alipay_backup' || v === 'wechat_backup') return v;
   if (v === 'balance') return 'balance';
   if (v === 'alipay' || v === 'alipay_online') return 'alipay';
   if (v === 'wechat' || v === 'weixin') return 'wechat';
@@ -133,6 +136,7 @@ export function toChannelId(raw: string): PayChannel {
 /** 该通道当前是否可用（静态收款类看店主是否配置了码/地址；在线通道由出码结果决定；余额恒可用，不足时由按钮置灰表达） */
 export function isChannelConfigured(id: PayChannel, payment?: PaymentChannels): boolean {
   switch (id) {
+    case 'alipay_backup':
     case 'balance': return true;
     case 'wechat_backup': return /^https:\/\/\S+$/.test(payment?.wechat_backup?.qr_url ?? '');
     case 'wechat': return Boolean(payment?.wechat?.qr_url);
@@ -176,6 +180,7 @@ export function feeSuffixOf(id: PayChannel, rate: number): string {
  * 商品详情页的「支持支付方式」区块已按用户要求删除，此处仅供后台/其他只读场景使用。
  */
 export const PAYMENT_LABEL: Record<string, string> = {
+  alipay_backup: '支付宝（备用）',
   zpay_alipay1: '支付宝1',
   zpay_alipay2: '支付宝2',
   wechat_backup: '微信支付（备用）',

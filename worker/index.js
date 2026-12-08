@@ -1,3 +1,4 @@
+import { verifyChpayMerchant } from "./chpay.js";
 import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
@@ -227,7 +228,7 @@ export default {
   const jobs=[];
   if(usdtConfiguration(env).enabled)
    jobs.push(sweepUsdt(db,readJson,order=>pushWecomOrders(db,order)));
-  if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
+  if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
   if(env.SUPABASE_SERVICE_ROLE_KEY?.trim()){
    jobs.push(db("rpc/worker_close_expired_orders",{}));
    jobs.push(pushWecomOrders(db));
@@ -268,6 +269,29 @@ export default {
    if(/^ZH[0-9]{8}[A-Z0-9]{6}$/.test(order??""))lookup.searchParams.set("order",order);
    return new Response(null,{status:302,headers:{Location:lookup.href,"Cache-Control":"no-store"}});
   }
+  if(path==="/api/chpay/admin/config"){
+   if(!["GET","POST"].includes(request.method))return json({error:"METHOD_NOT_ALLOWED"},405);
+   if(request.method==="POST" && request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"ORIGIN_REJECTED"},403);
+   try {
+    const actor=await userId(request);
+    if(!actor || await isAdmin(request)!=="OK")return json({error:"ROLE_DENIED"},403);
+    const db=database(env);
+    if(request.method==="GET")return json({configured:await db("rpc/worker_chpay_configured",{})});
+    const input=await readBody(request,512);
+    const key=typeof input?.key==="string" ? input.key.trim() : "";
+    if(!/^[A-Za-z0-9]{32}$/.test(key) || !await verifyChpayMerchant(key))
+     return json({message:"服务商未验证通过，请核对商户 1486 的 V1 密钥和商户状态。"},422);
+    if(!await db("rpc/worker_save_chpay_key",{_actor:actor,_key:key}))return json({error:"SAVE_FAILED"},403);
+    return json({configured:true});
+   } catch {return json({message:"验证或保存暂时失败，请稍后重试。"},503);}
+  }
+  if(path==="/api/chpay/notify"){
+   if(request.method!=="GET")return new Response("fail",{status:405});
+   try {
+    const ok=await paymentRuntime({db:database(env),userId}).chpayNotify(request.url);
+    return new Response(ok?"success":"fail",{status:ok?200:400,headers:{"Cache-Control":"no-store"}});
+   } catch {return new Response("fail",{status:503});}
+  }
   if(path==="/api/zpay/channels"){
    if(request.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"GET"});
    const pilot=ready(env)&&env.ZPAY_PILOT==="true"&&
@@ -284,7 +308,7 @@ export default {
    if(request.method!=="POST")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"POST"});
    if(request.headers.get("Origin")!==new URL(request.url).origin || await isAdmin(request)!=="OK")
     return json({error:"ROLE_DENIED"},403);
-   if(!ready(env))return json({error:"PAYMENT_NOT_ENABLED"},503);
+   if(!env.SUPABASE_SERVICE_ROLE_KEY?.trim())return json({error:"PAYMENT_NOT_ENABLED"},503);
    try{
     const {order,tradeNo}=await readBody(request,1200)??{};
     if(typeof order!=="string" || (tradeNo!=null && (typeof tradeNo!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tradeNo))))
@@ -303,16 +327,17 @@ export default {
    if(authResult!=="OK")return json({error:authResult},/SERVICE|TIMEOUT|HTTP_|INVALID/.test(authResult)?502:403);
    return json(await checkMerchant(env.ZPAY_KEY));
   }
-  if (path.startsWith("/api/zpay/")) {
+  if (path.startsWith("/api/zpay/") || path==="/api/chpay/start") {
+   const backupStart=path==="/api/chpay/start";
    const notify=path==="/api/zpay/notify";
-   const start=path==="/api/zpay/start";
+   const start=path==="/api/zpay/start" || backupStart;
    const status=path==="/api/zpay/status";
    if (!notify&&!start&&!status) return json({error:"NOT_FOUND"},404);
    const method=start?"POST":"GET";
    if(request.method!==method)return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:method});
    if(start&&request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"ORIGIN_REJECTED"},403);
    const pilot=start&&!active(env)&&ready(env)&&env.ZPAY_PILOT==="true"&&await isAdmin(request)==="OK";
-   if(!ready(env)||(start&&!active(env)&&!pilot))return json({error:"PAYMENT_NOT_ENABLED"},503);
+   if(!env.SUPABASE_SERVICE_ROLE_KEY?.trim() || (notify&&!ready(env)) || (start&&!backupStart&&!active(env)&&!pilot))return json({error:"PAYMENT_NOT_ENABLED"},503);
    try {
     const payment=paymentRuntime({db:database(env),userId});
     if(notify){
@@ -329,6 +354,7 @@ export default {
     const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY.trim());
     if(!device)return json({error:"DEVICE_REQUIRED"},400);
     const body=await readBody(request,2048);
+    if(backupStart !== (body?.channel==="alipay_backup"))return json({error:"INVALID_CHANNEL"},400);
     const orderId=typeof body?.orderNo==="string" && body.orderNo.length<=80 ? body.orderNo : null;
     if(await database(env)("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:orderId}))
      return json({error:"ACCESS_BLOCKED"},403);

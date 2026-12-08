@@ -189,7 +189,7 @@ export function OrderLookupPage() {
               </article>
 
               {usdtEnabled && (awaitingPayment || ['timeout_auto','customer_cancel'].includes(order.close_reason ?? '')) && order.payment_method === 'usdt' && verifiedLookup && (
-                <UsdtPayment order={order.id} passwordHash={verifiedLookup._password_hash} canCreate={false} orderClosed={order.status === 'closed'}
+                <UsdtPayment baseAmount={Number(order.amount)} order={order.id} passwordHash={verifiedLookup._password_hash} canCreate={false} orderClosed={order.status === 'closed'}
                   onVerified={() => void customerOperation<OrderView>('lookup', verifiedLookup).then(setOrder).catch(() => {})} />
               )}
               {awaitingPayment && <div className="experience-panel order-progress">

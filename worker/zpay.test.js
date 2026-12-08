@@ -223,3 +223,49 @@ test('WeChat checkout resolves verifiable gateway redirects and rejects opaque o
   Response.json({code:1, payurl2:'https://cashier.example/miniprogram', payurl:h5}));
  assert.equal(direct.action,h5);
 });
+
+test('CHPAY hosted checkout, signed notification and reconciliation are bound to the backup merchant', async () => {
+ const { paymentRuntime } = await import('./zpay-runtime.js');
+ const { matchesChpay, queryChpay, verifyChpayMerchant } = await import('./chpay.js');
+ const order = 'ZH20261208ABCDEF';
+ const key = 'separate-fixture-key';
+ const attempt = { provider_order_no: order, order_id: order, channel: 'alipay_backup', amount: '12.34', state: 'created' };
+ const receipt = { pid: '1486', type: 'alipay', out_trade_no: order, trade_no: 'ch123', money: '12.34', param: 'alipay_backup' };
+ const db = async path => {
+   if (path === 'rpc/worker_chpay_secret') return key;
+   if (path === 'rpc/zpay_start_hosted_checkout') return attempt;
+   if (path.startsWith('zpay_transactions?')) return [attempt];
+   if (path === 'rpc/zpay_record_verified_payment') {
+     assert.equal(attempt.state, 'created');
+     attempt.provider_trade_no = receipt.trade_no;
+     return attempt.state = 'paid';
+   }
+   if (path === 'rpc/zpay_fulfill_verified_checkout') return attempt.state = 'settled';
+   throw Error(path);
+ };
+ let paid = false;
+ const runtime = paymentRuntime({db,userId:async()=>null,digest:md5,
+   chpayQuery:async(no,credential)=>{assert.equal(credential,key);assert.equal(no,order);return {...receipt,code:1,status:Number(paid)};}});
+ const form = await runtime.start(new Request('https://example.com/api/chpay/start',{method:'POST',
+   body:JSON.stringify({channel:'alipay_backup',orderNo:order,expectedAmount:12.34})}), 'primary-fixture-key');
+ assert.equal(form.action,'https://www.chpay.cc/submit.php');
+ assert.equal(form.fields.pid,'1486'); assert.equal(form.fields.money,'12.34');
+ assert.equal(form.fields.cid,undefined); assert.ok(await verifySignature(form.fields,key,md5));
+ const fields = {...receipt,trade_status:'TRADE_SUCCESS',sign_type:'MD5'};
+ fields.sign=await sign(fields,key,md5);
+ const callback=form.fields.notify_url+'?'+new URLSearchParams(fields);
+ assert.equal(await runtime.notify(callback,'primary-fixture-key'),false);
+ assert.equal(await runtime.chpayNotify(callback),false);
+ for(const mismatch of [{pid:'other'},{money:'1.00'},{type:'wxpay'},{out_trade_no:'another'}])
+   assert.equal(matchesChpay({...receipt,code:1,status:1,...mismatch},attempt),false);
+ paid=true;
+ assert.equal(await runtime.chpayNotify(callback),true);
+ assert.equal(await runtime.chpayNotify(callback),true);
+ assert.equal(attempt.state,'settled');
+ await queryChpay(order,key, async (url,opts)=>{
+   assert.equal(url.origin,'https://www.chpay.cc');assert.equal(url.searchParams.get('act'),'order');assert.equal(opts.redirect,'manual');
+   return Response.json({...receipt,code:1,status:1});
+ });
+ assert.equal(await verifyChpayMerchant(key,async()=>Response.json({code:1,pid:'1486',active:1,key})),true);
+ assert.equal(await verifyChpayMerchant(key,async()=>Response.json({code:-3})),false);
+});
