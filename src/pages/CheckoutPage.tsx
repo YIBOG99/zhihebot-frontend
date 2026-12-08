@@ -13,7 +13,7 @@ import { requestCaptcha, type CaptchaChallenge } from '@/lib/order-captcha';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useMyRewardCoupons, type RewardCoupon } from '@/lib/referral';
-import { PAY_CHANNELS, CASHIER_PATH, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
+import { isPaymentVisible, PAY_CHANNELS, CASHIER_PATH, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
 import { useMyWallet, payWithBalance, switchOrderChannel } from '@/lib/wallet';
 import { formatYuan, scrollToTopNow } from '@/lib/utils';
 import type { CheckoutChannel } from '@/lib/types';
@@ -214,12 +214,12 @@ export function CheckoutPage() {
   const isRecharge = product.id.startsWith('recharge-');
   const rules = settings?.checkout_channels;
   const externalChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
-  if (usdtEnabled && !isRecharge && product.payment_methods?.includes('usdt')) {
+  if (usdtEnabled && isPaymentVisible('usdt', rules) && !isRecharge && product.payment_methods?.includes('usdt')) {
     const channel = PAY_CHANNELS.find(item => item.id === 'usdt');
     if (channel) externalChannels.push({ ...channel, desc: '支持 Polygon 和 TRON，按锁定报价转账后自动核账。' });
   }
   const hasExternalPaymentChannels = externalChannels.length > 0;
-  const pickableChannels = user && wallet && wallet.available > 0 && hasExternalPaymentChannels
+  const pickableChannels = user && wallet && wallet.available > 0 && hasExternalPaymentChannels && isPaymentVisible('balance', rules)
     ? [...externalChannels, ...PAY_CHANNELS.filter((channel) => channel.id === 'balance')]
     : externalChannels;
   const total = Math.round((grossTotal - discount) * 100) / 100;

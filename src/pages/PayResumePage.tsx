@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { availableCheckoutChannels, checkoutChannelFee, checkZpayStatus, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
-import { PAY_CHANNELS } from '@/lib/pay-channels';
+import { isPaymentVisible, PAY_CHANNELS } from '@/lib/pay-channels';
 import { callOrderRpc, useSiteSettings, useProduct } from '@/lib/queries';
 import type { CheckoutChannel, OrderRow } from '@/lib/types';
 import { isAwaitingPayment, isDelivered } from '@/lib/order-status';
@@ -90,7 +90,7 @@ export function PayResumePage() {
                   className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">
                   {checking ? '正在查询…' : '查询付款结果'}
                 </button>}
-                {canPay && !attempt && !bound && !order.is_recharge && channels.length > 0 && Number(wallet?.available ?? 0) >= Number(order.amount) && (
+                {canPay && isPaymentVisible('balance', rules) && !attempt && !bound && !order.is_recharge && channels.length > 0 && Number(wallet?.available ?? 0) >= Number(order.amount) && (
                   <button type="button" className="spec-chip" disabled={busy || checking} onClick={async () => {
                     if (!balanceArmed) { setBalanceArmed(true); return; }
                     setBusy(true);
@@ -104,7 +104,7 @@ export function PayResumePage() {
                   }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'}</button>
                 )}
                 {usdtEnabled && pending && !order.is_recharge && (order.payment_method === 'usdt' ||
-                  (!timedOut && !order.payment_method && product?.payment_methods?.includes('usdt'))) && (
+                  (!timedOut && isPaymentVisible('usdt', rules) && !order.payment_method && product?.payment_methods?.includes('usdt'))) && (
                   <UsdtPayment order={order.id} canCreate={!timedOut && order.payment_method !== 'usdt'}
                     onVerified={() => void orderQuery.refetch()} />
                 )}

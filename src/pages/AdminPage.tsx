@@ -1,4 +1,3 @@
-import { UsdtSettingsCard } from '@/components/admin/UsdtSettingsCard';
 import { productCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
@@ -17,7 +16,6 @@ import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
 import { OrderDelivery } from '@/components/OrderDelivery';
 import { OrderCustomerActions } from '@/components/admin/OrderCustomerActions';
-import { ZpayDiagnosticCard } from '@/components/admin/ZpayDiagnosticCard';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
 import { ProductEditSheet } from '@/components/ProductEditSheet';
 import { CaptchaConfigCard } from '@/components/CaptchaConfigCard';
@@ -1112,7 +1110,7 @@ function CardsTab() {
 
 /* ── Payments ── */
 function PaymentsTab() {
-  return <div className="space-y-4"><CheckoutChannelSettings /><UsdtSettingsCard /><ZpayDiagnosticCard /></div>;
+  return <CheckoutChannelSettings />;
 }
 
 /* ── Settings ── */

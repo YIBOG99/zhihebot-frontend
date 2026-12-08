@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { supabase } from '@/supabase/client';
 import type { CheckoutChannel, CheckoutChannelRules } from '@/lib/types';
-import type { ChannelMeta, PayChannel } from '@/lib/pay-channels';
+import { isPaymentVisible, type ChannelMeta, type PayChannel } from '@/lib/pay-channels';
 
 const CHANNELS = { alipay: 'alipay1', alipay_qr: 'alipay2', wechat: 'wechat' } as const;
 const LOCKED_CHANNELS: Record<string, PayChannel> = {
@@ -47,7 +47,7 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
 
 export function availableCheckoutChannels(channels: ChannelMeta[], rules: CheckoutChannelRules | undefined, allowed: string[]) {
   return checkoutChannels(channels, true).filter((channel) =>
-    Object.hasOwn(CHANNELS, channel.id) && rules?.[channel.id as CheckoutChannel]?.enabled === true && allowed.includes(channel.id));
+    Object.hasOwn(CHANNELS, channel.id) && isPaymentVisible(channel.id, rules) && allowed.includes(channel.id));
 }
 
 export function checkoutChannelFee(amount: number, rate: number) {
