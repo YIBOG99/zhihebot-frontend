@@ -157,7 +157,6 @@ export function CustomerRelationsPanel() {
     },
   });
   return <section className={panel}>
-    <h2 className="text-lg font-semibold">客户关系</h2>
     <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setPage(0); setSelected(undefined); setSearch(draft.trim()); }}>
       <input className={input} aria-label="搜索客户" placeholder="搜索昵称、邮箱、手机号或账号 ID" maxLength={150} value={draft} onChange={e => setDraft(e.target.value)} />
       <button className={button + ' shrink-0'}>搜索</button>
@@ -198,7 +197,6 @@ export function ReconciliationPanel() {
     },
   });
   return <section className={panel}>
-    <h2 className="text-lg font-semibold">资金巡账</h2>
     <p className="text-sm text-muted-foreground">ZPAY 巡账每分钟调度。已核验表示支付网关确认付款。实际结算到银行的金额以网关结算单与银行流水为准。</p>
     <div className="flex flex-wrap gap-2">
       <select className={input + ' sm:w-auto'} aria-label="巡账状态" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }}>

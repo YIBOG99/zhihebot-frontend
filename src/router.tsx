@@ -44,24 +44,14 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 0,
   });
 
-  // 取证日志：确认线上跑的是「进页面即回顶」这套策略，而非旧的按 history key 恢复
-  console.log('[Router] scroll policy', {
-    gate: typeof router.options.scrollRestoration,
-    keyByHref: router.options.getScrollRestorationKey?.({
-      href: '/pay/alipay-manual?order=X',
-    } as never),
-  });
-
-  // 兜底必须挂在 onRendered 之后：库自己的归零/恢复也在这个事件里完成，
-  // 若挂更早的事件（如 onBeforeRouteMount），组件还没挂载，归零会被后续渲染覆盖。
-  // rAF 之外再补一次 setTimeout：后台标签 / WKWebView 里 rAF 可能长时间不触发，
-  // 双通道保证归零一定执行（scrollToTopNow 幂等，重复调用无副作用）。
-  router.subscribe('onRendered', (event) => {
-    if (event.pathChanged || event.hrefChanged) {
-      console.log('[Router] force top after render ->', event.toLocation.href);
-      requestAnimationFrame(() => scrollToTopNow());
-      setTimeout(() => scrollToTopNow(), 60);
-    }
+  // Let the router position fragment targets. A delayed reset from the previous
+  // page must also yield if the user has already followed an in-page link.
+  router.subscribe('onRendered', ({ pathChanged, hrefChanged, toLocation }) => {
+    if ((!pathChanged && !hrefChanged) || toLocation.hash) return;
+    const page = window.location.href;
+    requestAnimationFrame(() => {
+      if (window.location.href === page && !window.location.hash) scrollToTopNow();
+    });
   });
 
   return router;

@@ -37,7 +37,6 @@ export function SkuOptimizationPanel() {
   }
 
   return <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
-    <h2 className="text-lg font-semibold">SKU 优化</h2>
     <p className="text-sm text-muted-foreground">按各专区内的价格从低到高重排 SKU。此操作只更新排序值。</p>
     <form className="flex flex-wrap items-end gap-3" onSubmit={optimize}>
       <label className="grid min-w-0 gap-1.5 text-sm">商品专区

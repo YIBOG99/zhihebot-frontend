@@ -1,7 +1,7 @@
 import { homeBootstrap } from '@/lib/home-bootstrap';
 import { EventHorizon } from '@/components/EventHorizon';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, ChevronRight, Sparkles, Zap } from 'lucide-react';
+import { ArrowRight, ChevronRight, Search, Sparkles, Zap } from 'lucide-react';
 import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
 import { useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
@@ -131,22 +131,23 @@ export function HomePage() {
         {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
       </section>
 
-      <section id="catalog" className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
+      <section id="catalog" tabIndex={-1} aria-labelledby="catalog-title" className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <div className="eyebrow">All Products</div>
-            <h2 className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">全部商品</h2>
+            <h2 id="catalog-title" className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">全部商品</h2>
           </div>
           <Link to="/faq" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">购买前先看 FAQ <ChevronRight size={15} /></Link>
         </div>
         <div className="catalog-controls">
-          <input type="search" aria-label="搜索商品" placeholder="搜索商品名称或套餐" value={search} onChange={e => setSearch(e.target.value)} />
+          <label className="catalog-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="搜索商品" placeholder="搜索商品名称或套餐" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <select aria-label="筛选商品专区" value={zone} onChange={e => setZone(e.target.value)}>
             <option value="">全部专区</option>
             {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
         </div>
         {!loadingProducts && (search || zone) && <p className="mb-4 text-sm text-muted-foreground" role="status">找到 {allProducts.length} 件商品 · <button className="text-primary" onClick={() => { setSearch(''); setZone(''); }}>清除筛选</button></p>}
+        {!loadingProducts && allProducts.length === 0 && <p className="catalog-empty">{term || zone ? '没有找到匹配的商品，请尝试其他关键词或专区。' : '暂无在售商品。'}</p>}
         {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
       </section>
 

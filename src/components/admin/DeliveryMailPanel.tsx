@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Mail, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 
@@ -55,7 +55,6 @@ export function DeliveryMailPanel() {
 
   return (
     <section className="experience-panel space-y-4">
-      <h1 className="experience-title"><Mail size={17} /> 邮件发货</h1>
       <p className="text-sm text-muted-foreground">
         {health.isLoading ? '正在检查发送服务…' : health.isError ? '暂时无法确认发送服务状态。'
           : health.data ? '发送服务已配置。成功状态表示邮件服务商已接收。' : 'Resend 尚未配置，队列会保留，配置后开始处理。'}

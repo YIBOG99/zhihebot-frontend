@@ -5,8 +5,8 @@ import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/com
 import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
 import { useState, useEffect, useRef } from 'react';
-import { Link } from '@tanstack/react-router';
-import { Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
+import { Link, useSearch } from '@tanstack/react-router';
+import { ArrowUpRight, Layers3, Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -37,7 +37,7 @@ const TABS = [
   { id: 'customers', label: '客户关系', icon: Users },
   { id: 'reconciliation', label: '资金巡账', icon: Landmark },
   { id: 'delivery-mail', label: '邮件发货', icon: Mail },
-  { id: 'sku', label: 'SKU 优化', icon: Package },
+  { id: 'sku', label: 'SKU 优化', icon: Layers3 },
   { id: 'products', label: '商品管理', icon: Package },
   { id: 'cards', label: '卡密库', icon: KeyRound },
   { id: 'blocklist', label: '黑名单', icon: Ban },
@@ -46,13 +46,20 @@ const TABS = [
   { id: 'settings', label: '站点设置', icon: Settings },
 ] as const;
 
-type TabId = typeof TABS[number]['id'];
-
 export function AdminPage() {
   const isAdmin = useIsAdmin();
-  const [tab, setTab] = useState<TabId>('overview');
-
-  console.log('[AdminPage] 权限判定状态 =', isAdmin);
+  const search = useSearch({ from: '/admin' });
+  const current = TABS.find(item => item.id === search.tab) ?? TABS[0];
+  const tab = current.id;
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = rail.current;
+    const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !link) return;
+    const left = link.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    if (left < 0) nav.scrollLeft += left - 8;
+    else if (left + link.offsetWidth > nav.clientWidth) nav.scrollLeft += left + link.offsetWidth - nav.clientWidth + 8;
+  }, [tab, isAdmin]);
 
   if (isAdmin === 'loading') return <div className="flex min-h-screen items-center justify-center"><Loader2 className="animate-spin text-primary" /></div>;
   if (isAdmin === 'denied') return (
@@ -64,22 +71,26 @@ export function AdminPage() {
 
   return (
     <div className="admin-glass min-h-screen bg-background">
-      <div className="border-b border-border bg-surface/80 backdrop-blur-sm header-glow">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <nav aria-label="后台导航" tabIndex={0} className="admin-module-rail flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap py-3 sm:gap-2">
-            <span className="shrink-0 text-sm font-bold text-foreground">智核 · 后台</span>
-            {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" aria-pressed={tab === id} onClick={(event) => { setTab(id); const item = event.currentTarget; item.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-all ${
-                  tab === id ? 'bg-gradient-to-r from-primary to-neon-cyan font-semibold text-primary-foreground shadow-[0_0_14px_oklch(0.75_0.17_162/0.35)]' : 'text-muted-foreground hover:text-foreground hover:bg-surface-2'
-                }`}>
-                <Icon size={14} /> {label}
-              </button>
-            ))}
-          </nav>
+      <header className="admin-masthead">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 font-semibold"><LayoutDashboard size={19} aria-hidden="true" />智核 · 后台</div>
+          <Link to="/" className="admin-store-link">返回商店 <ArrowUpRight size={15} aria-hidden="true" /></Link>
         </div>
+      </header>
+      <div className="admin-rail-shell">
+        <nav ref={rail} aria-label="后台导航" className="admin-module-rail mx-auto flex max-w-7xl flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-6 lg:px-8">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <Link key={id} to="/admin" search={id === 'overview' ? {} : { tab: id }} activeOptions={{ exact: true, includeSearch: true }}
+              activeProps={{ 'aria-current': tab === id ? 'page' : undefined }}
+              aria-current={tab === id ? 'page' : undefined} className="admin-module-link">
+              <Icon size={16} aria-hidden="true" /> {label}
+            </Link>
+          ))}
+        </nav>
       </div>
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+      <main className="admin-workspace mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <h1 className="admin-workspace-title"><current.icon aria-hidden="true" size={23} />{current.label}</h1>
+        <div key={tab} className="admin-module-body" data-module={tab}>
         {tab === 'overview' && <OverviewTab />}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'delivery-mail' && <DeliveryMailPanel />}
@@ -92,7 +103,8 @@ export function AdminPage() {
         {tab === 'ratelimit' && <RateLimitPanel />}
         {tab === 'payments' && <PaymentsTab />}
         {tab === 'settings' && <SettingsTab />}
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
@@ -518,7 +530,7 @@ function OrdersTab() {
       <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
         <div className="flex gap-2 overflow-x-auto pb-1">
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed', 'closed'].map((s) => (
-            <button key={s} onClick={() => setFilter(s)}
+            <button key={s} aria-pressed={filter === s} onClick={() => setFilter(s)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs transition-colors ${filter === s ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
               {s === 'all' ? '全部' : ORDER_STATUS_LABEL[s]}
             </button>
@@ -527,7 +539,7 @@ function OrdersTab() {
         <div className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
           <div className="flex flex-wrap gap-1">
             {TIME_RANGES.map((r) => (
-              <button key={r.id} onClick={() => setRange(r.id)}
+              <button key={r.id} aria-pressed={range === r.id} onClick={() => setRange(r.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${range === r.id ? 'bg-surface-3 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                 {r.label}
               </button>
@@ -873,6 +885,8 @@ function RefundAuditPanel() {
 
 /* ── Products ── */
 function ProductsTab() {
+  const [filterText, setFilterText] = useState('');
+  const [updating, setUpdating] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -896,11 +910,16 @@ function ProductsTab() {
   useEffect(() => { load(); }, []);
 
   async function toggleActive(p: Product) {
-    const { error } = await supabase.from('products').update({ is_active: !p.is_active, updated_at: new Date().toISOString() }).eq('id', p.id);
-    if (error) { toast.error(`操作失败：${error.message}`); return; }
-    setProducts((prev) => prev.map((x) => x.id === p.id ? { ...x, is_active: !p.is_active } : x));
-    invalidateShop();
-    toast.success(!p.is_active ? `「${p.title}」已上架` : `「${p.title}」已下架`);
+    if (updating) return;
+    setUpdating(p.id);
+    try {
+      const { error } = await supabase.from('products').update({ is_active: !p.is_active, updated_at: new Date().toISOString() }).eq('id', p.id);
+      if (error) { toast.error(`操作失败：${error.message}`); return; }
+      setProducts((prev) => prev.map((x) => x.id === p.id ? { ...x, is_active: !p.is_active } : x));
+      invalidateShop();
+      toast.success(!p.is_active ? `「${p.title}」已上架` : `「${p.title}」已下架`);
+    } catch { toast.error('商品状态更新失败，请重试'); }
+    finally { setUpdating(null); }
   }
 
   async function onSaved() {
@@ -910,25 +929,30 @@ function ProductsTab() {
 
   if (loading) return <div className="py-12 text-center text-muted-foreground">加载中…</div>;
   if (err) return <LoadFail msg={err} onRetry={load} />;
+  const term = filterText.trim().toLocaleLowerCase();
+  const visible = products.filter(p => !term || [p.id, p.title].some(text => text.toLocaleLowerCase().includes(term)));
   const known = new Set(categories.map(category => category.slug));
   const groups = [
-    ...categories.map(category => ({ slug: category.slug, name: category.name, products: products.filter(p => p.category_slug === category.slug) })),
-    { slug: '', name: '未归类', products: products.filter(p => !p.category_slug || !known.has(p.category_slug)) },
+    ...categories.map(category => ({ slug: category.slug, name: category.name, products: visible.filter(p => p.category_slug === category.slug) })),
+    { slug: '', name: '未归类', products: visible.filter(p => !p.category_slug || !known.has(p.category_slug)) },
   ].filter(group => group.products.length);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">共 {products.length} 个商品，点「编辑」可随时修改名称、价格、详情图等全部信息。</p>
+        <label className="admin-product-search"><Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="搜索商品名称或编号" placeholder="搜索商品名称或编号" value={filterText} onChange={e => setFilterText(e.target.value)} />
+        </label>
         <button onClick={() => setEditing({ draft: emptyProductDraft(genProductId('')), isNew: true })}
           className="btn-sheen inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary-hover">
           <Plus size={14} /> 新增商品
         </button>
       </div>
+      <p role="status" className="text-sm text-muted-foreground">{term ? `找到 ${visible.length} 个商品` : `共 ${products.length} 个商品`}</p>
       {groups.map(group => <section key={group.slug} className="space-y-2" aria-label={group.name}>
         <h3 className="text-sm font-semibold">{group.name} <span className="text-xs text-muted-foreground">（{group.products.length}）</span></h3>
         <ul className="space-y-2">
         {group.products.map((p) => (
-          <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+          <li key={p.id} className="admin-product-row flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="flex min-w-0 items-center gap-3">
               {p.cover_url && <img src={productCover(p.cover_url)} alt="" loading="lazy" decoding="async" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
               <div className="min-w-0">
@@ -941,9 +965,9 @@ function ProductsTab() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
                 <Pencil size={12} /> 编辑
               </button>
-              <button onClick={() => toggleActive(p)}
+              <button disabled={updating !== null} aria-label={`${p.is_active ? '下架' : '上架'} ${p.title}`} onClick={() => toggleActive(p)}
                 className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${p.is_active ? 'bg-success/15 text-success' : 'bg-muted/20 text-muted-foreground'}`}>
-                {p.is_active ? '在售' : '已下架'}
+                {updating === p.id ? '保存中…' : p.is_active ? '在售' : '已下架'}
               </button>
             </div>
           </li>
@@ -1166,13 +1190,16 @@ function SettingsTab() {
 
 
       {/* 原始 JSON 编辑（高级） */}
+      {Object.keys(settings).length > 0 && <details className="admin-advanced rounded-xl border border-border bg-card p-4">
+        <summary className="cursor-pointer font-semibold">高级 JSON 配置</summary>
+        <div className="mt-4 space-y-2">
       {Object.entries(settings).map(([key, val]) => (
         <details key={key} className="group rounded-xl border border-border bg-card">
           <summary className="cursor-pointer list-none p-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground">
-            {key} · 高级 JSON 编辑
+            {key}
           </summary>
           <div className="border-t border-border p-5 pt-4">
-            <textarea value={val} onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.value }))} rows={6}
+            <textarea aria-label={`${key} JSON 配置`} value={val} onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.value }))} rows={6}
               className="w-full rounded-lg border border-border bg-input px-3 py-2 text-sm text-foreground font-mono focus:border-primary focus:outline-none resize-none" />
             <button onClick={() => save(key)} disabled={saving}
               className="mt-2 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary-hover transition-colors disabled:opacity-60">
@@ -1181,6 +1208,8 @@ function SettingsTab() {
           </div>
         </details>
       ))}
+        </div>
+      </details>}
     </div>
   );
 }
