@@ -1,12 +1,13 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ArrowRight } from 'lucide-react';
-import { useProducts, useCategories } from '@/lib/queries';
+import { useProducts, useCategories, useStoreMetrics } from '@/lib/queries';
 import { ProductCard } from '@/components/ProductCard';
 
 export function CategoryPage() {
   const { slug } = useParams({ strict: false }) as { slug: string };
   const { data: categories = [] } = useCategories();
   const { data: products = [], isLoading } = useProducts(slug);
+  const { data: metrics } = useStoreMetrics();
   const category = categories.find((c) => c.slug === slug);
 
   return (
@@ -30,7 +31,7 @@ export function CategoryPage() {
             )}
           </div>
           {/* Category tabs */}
-          <div className="flex flex-wrap gap-2">
+          <nav aria-label="商品专区" className="category-switcher flex flex-wrap gap-2">
             {categories.map((c) => (
               <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
@@ -41,7 +42,7 @@ export function CategoryPage() {
                 {c.name}
               </Link>
             ))}
-          </div>
+          </nav>
         </div>
 
         {/* Products grid */}
@@ -59,12 +60,8 @@ export function CategoryPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {products.map((p, i) => (
-              <div key={p.id} className="reveal-up" data-reveal-delay={String(i * 60)}>
-                <ProductCard product={p} />
-              </div>
-            ))}
+          <div className="catalog-grid grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {products.map(p => <ProductCard key={p.id} product={p} metrics={metrics} />)}
           </div>
         )}
       </div>

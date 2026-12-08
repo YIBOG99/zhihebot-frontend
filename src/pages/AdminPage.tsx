@@ -1,23 +1,23 @@
-import { productCover } from '@/lib/product-cover';
+import { productCover, productCoverSet, recoverProductCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
 import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/components/admin/CustomerSecurityPanels';
 import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { ArrowUpRight, Layers3, Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Layers3, Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
-import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
+import { StatsBoard, StatsSkeleton } from '@/components/AdminStatsPanel';
 import { orderCloseReasonLabel, isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
-import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
+
 import { OrderDelivery } from '@/components/OrderDelivery';
 import { OrderCustomerActions } from '@/components/admin/OrderCustomerActions';
 import { SystemHealthPanel } from '@/components/admin/SystemHealthPanel';
-import { ProductEditSheet } from '@/components/ProductEditSheet';
+
 import { CaptchaConfigCard } from '@/components/CaptchaConfigCard';
 import { FeeRecommendConfigCard } from '@/components/FeeRecommendConfigCard';
 import { AnnouncementConfigCard } from '@/components/AnnouncementConfigCard';
@@ -30,6 +30,9 @@ import { refundOrderToBalance } from '@/lib/wallet';
 import type { OrderRow, OrderClientMeta, Product, CardSecretRow, Category, ProductDraft, BlockedCustomer, SuspectBuyer } from '@/lib/types';
 import { formatYuan } from '@/lib/utils';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
+
+const ProductEditSheet = lazy(() => import('@/components/ProductEditSheet').then(module => ({ default: module.ProductEditSheet })));
+const CheckoutChannelSettings = lazy(() => import('@/components/admin/CheckoutChannelSettings').then(module => ({ default: module.CheckoutChannelSettings })));
 
 const TABS = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
@@ -52,6 +55,26 @@ export function AdminPage() {
   const current = TABS.find(item => item.id === search.tab) ?? TABS[0];
   const tab = current.id;
   const rail = useRef<HTMLElement>(null);
+  const [railEdges, setRailEdges] = useState({ before: false, after: false });
+  useEffect(() => {
+    const nav = rail.current;
+    if (!nav) return;
+    const measure = () => {
+      const before = nav.scrollLeft > 2;
+      const after = nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 2;
+      setRailEdges(previous => previous.before === before && previous.after === after ? previous : { before, after });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    nav.addEventListener('scroll', measure, { passive: true });
+    return () => { observer.disconnect(); nav.removeEventListener('scroll', measure); };
+  }, [isAdmin]);
+  function scrollRail(direction: number) {
+    const nav = rail.current;
+    nav?.scrollBy({ left: direction * nav.clientWidth * .7,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
   useEffect(() => {
     const nav = rail.current;
     const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -74,11 +97,17 @@ export function AdminPage() {
       <header className="admin-masthead">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 font-semibold"><LayoutDashboard size={19} aria-hidden="true" />智核 · 后台</div>
-          <Link to="/" className="admin-store-link">返回商店 <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <div className="flex items-center gap-3">
+            {(railEdges.before || railEdges.after) && <div className="admin-rail-controls">
+              <button type="button" aria-label="向左滚动后台导航" aria-controls="admin-module-nav" disabled={!railEdges.before} onClick={() => scrollRail(-1)}><ChevronLeft size={16} /></button>
+              <button type="button" aria-label="向右滚动后台导航" aria-controls="admin-module-nav" disabled={!railEdges.after} onClick={() => scrollRail(1)}><ChevronRight size={16} /></button>
+            </div>}
+            <Link to="/" className="admin-store-link">返回商店 <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </div>
         </div>
       </header>
       <div className="admin-rail-shell">
-        <nav ref={rail} aria-label="后台导航" className="admin-module-rail mx-auto flex max-w-7xl flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-6 lg:px-8">
+        <nav id="admin-module-nav" ref={rail} aria-label="后台导航" className="admin-module-rail mx-auto flex max-w-7xl flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-6 lg:px-8">
           {TABS.map(({ id, label, icon: Icon }) => (
             <Link key={id} to="/admin" search={id === 'overview' ? {} : { tab: id }} activeOptions={{ exact: true, includeSearch: true }}
               activeProps={{ 'aria-current': tab === id ? 'page' : undefined }}
@@ -527,8 +556,8 @@ function OrdersTab() {
 
   return (
     <div>
-      <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
-        <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="admin-order-tools mb-4 grid min-w-0 grid-cols-1 gap-3">
+        <div role="group" aria-label="按订单状态筛选" className="flex gap-2 overflow-x-auto pb-1">
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed', 'closed'].map((s) => (
             <button key={s} aria-pressed={filter === s} onClick={() => setFilter(s)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs transition-colors ${filter === s ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
@@ -537,7 +566,7 @@ function OrdersTab() {
           ))}
         </div>
         <div className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-          <div className="flex flex-wrap gap-1">
+          <div role="group" aria-label="按下单时间筛选" className="flex flex-wrap gap-1">
             {TIME_RANGES.map((r) => (
               <button key={r.id} aria-pressed={range === r.id} onClick={() => setRange(r.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${range === r.id ? 'bg-surface-3 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -545,17 +574,17 @@ function OrdersTab() {
               </button>
             ))}
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          <form role="search" onSubmit={event => { event.preventDefault(); void load(); }} className="flex min-w-0 items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input value={search} onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
+                type="search" enterKeyHint="search"
                 aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
                 className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
             </div>
-            <button type="button" disabled={loading || !!acting} onClick={() => void load()}
-              className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground disabled:opacity-50">刷新</button>
-          </div>
+            <button type="submit" disabled={loading || !!acting}
+              className="shrink-0 rounded-lg border border-border px-3 text-sm text-foreground disabled:opacity-50">{search.trim() ? '搜索' : '刷新'}</button>
+          </form>
         </div>
       </div>
       {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={() => void load()} /> : (
@@ -954,7 +983,8 @@ function ProductsTab() {
         {group.products.map((p) => (
           <li key={p.id} className="admin-product-row flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="flex min-w-0 items-center gap-3">
-              {p.cover_url && <img src={productCover(p.cover_url)} alt="" loading="lazy" decoding="async" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
+              {p.cover_url && <img src={productCover(p.cover_url)} srcSet={productCoverSet(p.cover_url)} sizes="64px" alt=""
+                onError={e => recoverProductCover(e.currentTarget, p.cover_url)} loading="lazy" decoding="async" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{p.title}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground font-mono">{p.id} · ¥{formatYuan(p.price)}</p>
@@ -975,15 +1005,17 @@ function ProductsTab() {
         </ul>
       </section>)}
 
-      <ProductEditSheet
-        open={!!editing}
-        onOpenChange={(v) => { if (!v) setEditing(null); }}
-        initial={editing?.draft ?? null}
-        isNew={editing?.isNew ?? false}
-        categories={categories}
-        products={products}
-        onSaved={onSaved}
-      />
+      {editing && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">正在打开商品编辑器…</p>}>
+        <ProductEditSheet
+          open
+          onOpenChange={(v) => { if (!v) setEditing(null); }}
+          initial={editing.draft}
+          isNew={editing.isNew}
+          categories={categories}
+          products={products}
+          onSaved={onSaved}
+        />
+      </Suspense>}
     </div>
   );
 }
@@ -1134,7 +1166,9 @@ function CardsTab() {
 
 /* ── Payments ── */
 function PaymentsTab() {
-  return <CheckoutChannelSettings />;
+  return <Suspense fallback={<p role="status" className="p-4 text-sm text-muted-foreground">正在加载支付设置…</p>}>
+    <CheckoutChannelSettings />
+  </Suspense>;
 }
 
 /* ── Settings ── */

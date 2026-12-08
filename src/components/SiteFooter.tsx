@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo, useBrandName } from '@/components/BrandLogo';
 import { ChannelQrOverlay } from '@/components/ChannelQrOverlay';
@@ -53,6 +54,17 @@ export function SiteFooter() {
   const contacts = announcementContacts(settings?.announcement?.links).filter((link) =>
     Boolean(link.url || link.account_id || link.qr_url || link.join_key));
 
+  const footerNav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const wide = matchMedia('(min-width: 768px)');
+    const syncGroups = () => {
+      footerNav.current?.querySelectorAll('details').forEach(group => { group.open = wide.matches; });
+    };
+    syncGroups();
+    wide.addEventListener('change', syncGroups);
+    return () => wide.removeEventListener('change', syncGroups);
+  }, []);
+
   function contact(link: AnnouncementLink) {
     const result = launchChannel(link);
     if (result.notice) toast(result.notice);
@@ -66,26 +78,26 @@ export function SiteFooter() {
         <Link to="/" className="mb-7 inline-flex items-center gap-2 text-sm font-semibold">
           <BrandLogo size={30} rounded="full" /> {brandName}
         </Link>
-        <nav aria-label="页脚导航" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-8 lg:grid-cols-[1fr_1.6fr_1fr_1fr]">
-          <div>
-            <h2 className="mb-3 text-sm font-semibold">商品分类</h2>
-            <ul className="space-y-2">
-              {categories.map((category) => (
+        <nav ref={footerNav} aria-label="页脚导航" className="footer-directory">
+          <details>
+            <summary>商品分类<ChevronDown size={16} aria-hidden="true" /></summary>
+            <ul>
+              {categories.map(category => (
                 <li key={category.slug}><Link to="/category/$slug" params={{ slug: category.slug }} className={linkClass}>{category.name}</Link></li>
               ))}
               <li><Link to="/content/$slug" params={{ slug: 'api-relay' }} className={linkClass}>API / 中转说明</Link></li>
             </ul>
-          </div>
-          {FOOTER_LINKS.map((group) => (
-            <div key={group.title}>
-              <h2 className="mb-3 text-sm font-semibold">{group.title}</h2>
-              <ul className="space-y-2">
-                {group.links.map((link) => (
+          </details>
+          {FOOTER_LINKS.map(group => (
+            <details key={group.title}>
+              <summary>{group.title}<ChevronDown size={16} aria-hidden="true" /></summary>
+              <ul>
+                {group.links.map(link => (
                   <li key={link.to}><Link to={link.to as never} className={linkClass}>{link.label}</Link></li>
                 ))}
                 {group.title === '帮助中心' && <li><a href="#store-support" className={linkClass}>联系客服</a></li>}
               </ul>
-            </div>
+            </details>
           ))}
         </nav>
         <div id="store-support" className="experience-panel mt-8 scroll-mt-24">

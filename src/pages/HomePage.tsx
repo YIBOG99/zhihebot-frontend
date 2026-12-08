@@ -1,7 +1,7 @@
 import { homeBootstrap } from '@/lib/home-bootstrap';
 import { EventHorizon } from '@/components/EventHorizon';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, ChevronRight, Search, Sparkles, Zap } from 'lucide-react';
+import { ArrowRight, ChevronRight, Search, Zap } from 'lucide-react';
 import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
 import { useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
@@ -36,7 +36,7 @@ function ProductSkeleton() {
 
 export function HomePage() {
   const { data: products = [], isLoading: loadingProducts } = useProducts();
-  const { data: guides = [], isLoading: loadingGuides } = useContents('guide');
+  const { data: guides = [], isLoading: loadingGuides } = useContents('guide', 3);
   const { data: categories = [] } = useCategories();
 
   const { data: metrics } = useStoreMetrics();
@@ -105,39 +105,33 @@ export function HomePage() {
         </dl>
       </section>
 
-      <section className="mx-auto max-w-7xl px-5 py-14 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 experience-surface sm:flex-row sm:items-center sm:justify-between sm:p-8">
-          <div>
-            <h2 className="flex items-center gap-2 text-xl font-bold text-foreground sm:text-2xl"><Sparkles size={18} className="text-primary" aria-hidden="true" /> 选择商品专区</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">点击下方专区，查看对应商品与可选规格。</p>
-          </div>
-          <div className="flex flex-wrap gap-2 sm:max-w-sm sm:justify-end">
-            {categories.map((c) => (
-              <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }} className="category-chip">{c.name.replace(' 专区', '')}</Link>
-            ))}
-          </div>
-        </div>
+      <section aria-labelledby="zones-heading" className="home-zones mx-auto max-w-7xl px-5 py-10 sm:px-6 lg:px-8">
+        <h2 id="zones-heading" className="text-xl font-bold text-foreground sm:text-2xl">商品专区</h2>
+        <nav aria-labelledby="zones-heading" className="zone-links">
+          {categories.map(c => (
+            <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }}>
+              {c.name.replace(' 专区', '')}<ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
-            <div className="eyebrow">Popular Picks</div>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">本周爆款</h2>
-            <p className="mt-1 text-sm text-muted-foreground">下单人数多、反馈稳定的几个档位</p>
           </div>
-          <a href="#catalog" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">全部商品 <ChevronRight size={15} /></a>
+          <a href="#catalog" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">全部商品 <ChevronRight size={15} /></a>
         </div>
-        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} metrics={metrics} />)}</div>}
       </section>
 
       <section id="catalog" tabIndex={-1} aria-labelledby="catalog-title" className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
-            <div className="eyebrow">All Products</div>
             <h2 id="catalog-title" className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">全部商品</h2>
           </div>
-          <Link to="/faq" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">购买前先看 FAQ <ChevronRight size={15} /></Link>
+          <Link to="/faq" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">购买常见问题 <ChevronRight size={15} /></Link>
         </div>
         <div className="catalog-controls">
           <label className="catalog-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="搜索商品" placeholder="搜索商品名称或套餐" value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -148,27 +142,24 @@ export function HomePage() {
         </div>
         {!loadingProducts && (search || zone) && <p className="mb-4 text-sm text-muted-foreground" role="status">找到 {allProducts.length} 件商品 · <button className="text-primary" onClick={() => { setSearch(''); setZone(''); }}>清除筛选</button></p>}
         {!loadingProducts && allProducts.length === 0 && <p className="catalog-empty">{term || zone ? '没有找到匹配的商品，请尝试其他关键词或专区。' : '暂无在售商品。'}</p>}
-        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="catalog-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} metrics={metrics} />)}</div>}
       </section>
 
       <section className="border-t border-border bg-surface">
         <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 lg:px-8">
           <div className="mb-6 flex items-end justify-between gap-4">
             <div>
-              <div className="eyebrow">Guides</div>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">选购指南</h2>
-              <p className="mt-1 text-sm text-muted-foreground">先想清楚要什么，再决定买哪个</p>
-            </div>
-            <Link to="/guides" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">更多文章 <ChevronRight size={15} /></Link>
+                <h2 className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">选购指南</h2>
+              </div>
+            <Link to="/guides" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">更多文章 <ChevronRight size={15} /></Link>
           </div>
-          {loadingGuides ? <ProductSkeleton /> : (
+          {loadingGuides ? <div role="status" className="py-6 text-sm text-muted-foreground">正在加载指南…</div> : (
             <div className="grid gap-4 md:grid-cols-3">
               {guides.slice(0, 3).map((g) => (
                 <Link key={g.slug} to="/content/$slug" params={{ slug: g.slug }} className="guide-card">
                   <div className="guide-icon"><Zap size={16} /></div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Guide</div>
-                    <h3 className="mt-2 text-sm font-bold leading-6 text-foreground">{g.title}</h3>
+                    <h3 className="text-sm font-bold leading-6 text-foreground">{g.title}</h3>
                     {g.summary && <p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{g.summary}</p>}
                   </div>
                 </Link>

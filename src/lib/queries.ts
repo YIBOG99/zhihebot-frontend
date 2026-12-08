@@ -1,10 +1,8 @@
 import { getWebUrl } from './channel-launch';
 import { draftProductDetailBlocks, encodeProductDetailBlocks } from './product-detail-blocks';
-import { STORE_SUPPORT_CONTENT } from './store-support-content';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseUrl, projectUrlId, supabaseConfigured } from '@/supabase/client';
 import type { Category, Product, ContentRow, FaqRow, SiteSettings, PaymentChannels, BrandingConfig, DashboardData, BossSalesRow, ProductDraft, BlockedCustomer, SuspectBuyer, RateLimitWhitelistRow, RateLimitBlockRow } from './types';
-import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_CONTENTS, DEMO_FAQS, DEMO_SITE_SETTINGS } from './demo-data';
 
 /**
  * 独立商城：默认从本项目 Supabase 读取数据。仅当显式设置 VITE_PUBLIC_SNAPSHOT_MODE=true
@@ -387,21 +385,34 @@ export function useInvalidateRateLimit() {
   };
 }
 
+async function fallbackProducts(categorySlug?: string) {
+  const { DEMO_PRODUCTS } = await import('./demo-data');
+  return categorySlug ? DEMO_PRODUCTS.filter(product => product.category_slug === categorySlug) : DEMO_PRODUCTS;
+}
+
+async function fallbackArticles() {
+  const [{ STORE_SUPPORT_CONTENT }, { DEMO_CONTENTS }] = await Promise.all([
+    import('./store-support-content'), import('./demo-data'),
+  ]);
+  return [...STORE_SUPPORT_CONTENT, ...DEMO_CONTENTS.filter(item =>
+    !STORE_SUPPORT_CONTENT.some(article => article.slug === item.slug))];
+}
+
 export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
     queryFn: async () => {
-      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return DEMO_CATEGORIES;
+      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return (await import('./demo-data')).DEMO_CATEGORIES;
       try {
         const cached = await readPublicEdge<Category[]>('categories');
         if (cached) return cached;
         const { data, error } = await supabase.from('categories').select('*').order('sort_order');
         if (error) throw error;
         const remote = (data ?? []) as Category[];
-        return remote.length ? remote : DEMO_CATEGORIES;
+        return remote.length ? remote : (await import('./demo-data')).DEMO_CATEGORIES;
       } catch (error) {
         console.warn('[useCategories] remote failed, falling back to exported snapshot:', error);
-        return DEMO_CATEGORIES;
+        return (await import('./demo-data')).DEMO_CATEGORIES;
       }
     },
     staleTime: 60_000,
@@ -415,7 +426,7 @@ export function useProducts(categorySlug?: string) {
       ? (products: Product[]) => products.slice().sort((a, b) => Number(a.price) - Number(b.price) || a.id.localeCompare(b.id))
       : undefined,
     queryFn: async () => {
-      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
+      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return fallbackProducts(categorySlug);
       try {
         const cached = await readPublicEdge<Product[]>('catalog');
         if (cached) return categorySlug ? cached.filter((product) => product.category_slug === categorySlug) : cached;
@@ -426,7 +437,7 @@ export function useProducts(categorySlug?: string) {
         return (data ?? []) as unknown as Product[];
       } catch (error) {
         console.warn('[useProducts] remote failed, falling back to exported snapshot:', error);
-        return categorySlug ? DEMO_PRODUCTS.filter((p) => p.category_slug === categorySlug) : DEMO_PRODUCTS;
+        return fallbackProducts(categorySlug);
       }
     },
     staleTime: 60_000,
@@ -460,13 +471,11 @@ export function useProduct(id: string) {
   const cachedProduct = queryClient.getQueriesData<Product[]>({ queryKey: ['products'] })
     .map(([, products]) => products?.find((product) => product.id === id))
     .find((product): product is Product => Boolean(product));
-  const localProduct = DEMO_PRODUCTS.find((product) => product.id === id);
-  const initialProduct = cachedProduct ?? (PUBLIC_SNAPSHOT_MODE ? localProduct : undefined);
 
   return useQuery({
     queryKey: ['product', id],
     queryFn: async () => {
-      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return localProduct;
+      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return (await fallbackProducts()).find(product => product.id === id) ?? null;
       try {
         const cached = await readPublicEdge<Product[]>(`product/${encodeURIComponent(id)}`);
         if (cached) return cached[0] ?? null;
@@ -475,34 +484,36 @@ export function useProduct(id: string) {
         return data as unknown as Product;
       } catch (error) {
         console.warn(`[useProduct] remote failed for ${id}, using cached product when available:`, error);
-        return initialProduct;
+        return cachedProduct;
       }
     },
     enabled: !!id,
-    initialData: initialProduct,
+    initialData: cachedProduct,
     initialDataUpdatedAt: cachedProduct ? Date.now() : undefined,
     staleTime: 60_000,
   });
 }
 
-export function useContents(kind?: ContentRow['kind']) {
+export function useContents(kind?: ContentRow['kind'], limit?: number) {
   return useQuery({
-    queryKey: ['contents', kind ?? 'all'],
+    queryKey: ['contents', kind ?? 'all', limit ?? 'all'],
     queryFn: async () => {
-      const articles = [...STORE_SUPPORT_CONTENT, ...DEMO_CONTENTS.filter((item) =>
-        !STORE_SUPPORT_CONTENT.some((article) => article.slug === item.slug))];
-      const local = kind ? articles.filter((item) => item.kind === kind) : articles;
-      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return local;
+      async function localList() {
+        const articles = await fallbackArticles();
+        return (kind ? articles.filter(item => item.kind === kind) : articles).slice(0, limit);
+      }
+      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return localList();
       try {
-        let q = supabase.from('contents').select('*').eq('published', true).order('sort_order');
+        let q = supabase.from('contents').select('slug,title,summary,created_at').eq('published', true).order('sort_order');
         if (kind) q = q.eq('kind', kind);
+        if (limit) q = q.limit(limit);
         const { data, error } = await q;
         if (error) throw error;
-        const remote = (data ?? []) as ContentRow[];
-        return remote.length ? remote : local;
+        const remote = data ?? [];
+        return remote.length ? remote : localList();
       } catch (error) {
         console.warn('[useContents] remote failed, falling back to exported snapshot:', error);
-        return local;
+        return localList();
       }
     },
     staleTime: 60_000,
@@ -513,15 +524,15 @@ export function useContent(slug: string) {
   return useQuery({
     queryKey: ['content', slug],
     queryFn: async () => {
-      const local = STORE_SUPPORT_CONTENT.find((item) => item.slug === slug) ?? DEMO_CONTENTS.find((item) => item.slug === slug);
-      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return local;
+      const local = async () => (await fallbackArticles()).find(item => item.slug === slug);
+      if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return local();
       try {
         const { data, error } = await supabase.from('contents').select('*').eq('slug', slug).single();
         if (error) throw error;
         return data as ContentRow;
       } catch (error) {
         console.warn(`[useContent] remote failed for ${slug}, falling back to exported snapshot:`, error);
-        return local;
+        return local();
       }
     },
     enabled: !!slug,
@@ -533,14 +544,14 @@ export function useFaqs() {
   return useQuery({
     queryKey: ['faqs'],
     queryFn: async () => {
-      if (PUBLIC_SNAPSHOT_MODE) return DEMO_FAQS;
+      if (PUBLIC_SNAPSHOT_MODE) return (await import('./demo-data')).DEMO_FAQS;
       try {
         const { data, error } = await supabase.from('faqs').select('*').order('sort_order');
         if (error) throw error;
         return data as FaqRow[];
       } catch (error) {
         console.warn('[useFaqs] remote failed, falling back to exported snapshot:', error);
-        return DEMO_FAQS;
+        return (await import('./demo-data')).DEMO_FAQS;
       }
     },
     staleTime: 60_000,
@@ -551,7 +562,7 @@ export function useSiteSettings() {
   return useQuery({
     queryKey: ['site-settings'],
     queryFn: async () => {
-      if (PUBLIC_SNAPSHOT_MODE) return DEMO_SITE_SETTINGS;
+      if (PUBLIC_SNAPSHOT_MODE) return (await import('./demo-data')).DEMO_SITE_SETTINGS;
       try {
         const { data, error } = await supabase.from('site_settings').select('*');
         if (error) throw error;
@@ -560,7 +571,7 @@ export function useSiteSettings() {
         return result as unknown as SiteSettings;
       } catch (error) {
         console.warn('[useSiteSettings] remote failed, falling back to exported snapshot:', error);
-        return DEMO_SITE_SETTINGS;
+        return (await import('./demo-data')).DEMO_SITE_SETTINGS;
       }
     },
     // Branding is user-editable. Always refresh on mount so a persisted React Query

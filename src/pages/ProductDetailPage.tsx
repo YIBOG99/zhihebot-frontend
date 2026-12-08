@@ -7,6 +7,7 @@ import { useProduct, useCategories, useProducts, useProductVariants, useStoreMet
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
 import { productCover, recoverProductCover } from '@/lib/product-cover';
+import type { StoreMetrics } from '@/supabase/client';
 import { formatYuan } from '@/lib/utils';
 
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
@@ -135,7 +136,7 @@ export function ProductDetailPage() {
 
             </section>
 
-            <div className="mt-5">
+            <div className="product-clauses mt-5">
               <ClauseBlocks product={product} />
               {product.faq?.length > 0 && (
                 <section className="mt-5 space-y-2">
@@ -157,7 +158,7 @@ export function ProductDetailPage() {
         {category && (
           <section className="mt-16 border-t border-border pt-10">
             <h2 className="mb-6 text-lg font-bold text-foreground">同类推荐</h2>
-            <RelatedProducts categorySlug={category.slug} excludeId={product.id} />
+            <RelatedProducts categorySlug={category.slug} excludeId={product.id} metrics={metrics} />
           </section>
         )}
       </div>
@@ -165,14 +166,14 @@ export function ProductDetailPage() {
   );
 }
 
-function RelatedProducts({ categorySlug, excludeId }: { categorySlug: string; excludeId: string }) {
+function RelatedProducts({ categorySlug, excludeId, metrics }: { categorySlug: string; excludeId: string; metrics: StoreMetrics | undefined }) {
   const { data: all = [] } = useProducts(categorySlug);
   const related = all.filter((p) => p.id !== excludeId).slice(0, 3);
   if (related.length === 0) return null;
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {related.map((p) => (
-        <ProductCard key={p.id} product={p} />
+        <ProductCard key={p.id} product={p} metrics={metrics} />
       ))}
     </div>
   );

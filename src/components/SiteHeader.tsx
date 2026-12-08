@@ -52,7 +52,9 @@ export function SiteHeader() {
   }
 
   return (
-    <header ref={header} className="sticky top-0 z-50 store-header" data-scrolled={scrolled}>
+    <header onBlur={event => {
+      if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }} ref={header} className="sticky top-0 z-50 store-header" data-scrolled={scrolled}>
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
           <BrandLogo size={42} rounded="full" className="store-brand-mark" />
@@ -64,8 +66,8 @@ export function SiteHeader() {
           </span>
         </Link>
 
-        <nav className="hidden xl:flex items-center gap-1">
-          <Link to="/" className="nav-pill">首页</Link>
+        <nav aria-label="主导航" className="hidden xl:flex items-center gap-1">
+          <Link to="/" activeOptions={{ exact: true }} className="nav-pill">首页</Link>
           {categories.slice(0, 4).map((c) => (
             <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }} className="nav-pill">{c.name.replace(' 专区','')}</Link>
           ))}
@@ -75,8 +77,8 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link to="/orders/lookup" className="hidden lg:flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-card">
-            <Search size={15} /> 查订单
+          <Link to="/orders/lookup" onClick={() => setOpen(false)} aria-label="查订单" className="store-lookup-link flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-card">
+            <Search aria-hidden="true" size={16} /> 查订单
           </Link>
           {user ? (
             <div className="hidden lg:flex items-center gap-2">
@@ -110,16 +112,15 @@ export function SiteHeader() {
       </div>
 
       {open && (
-        <div id="mobile-store-menu" className="store-mobile-menu border-t border-border px-4 py-3 xl:hidden">
+        <nav aria-label="移动导航" id="mobile-store-menu" className="store-mobile-menu border-t border-border px-4 py-3 xl:hidden">
           <div className="grid grid-cols-2 gap-2 pb-3">
-            <Link to="/" onClick={() => setOpen(false)} className="mobile-nav-pill">首页</Link>
+            <Link to="/" activeOptions={{ exact: true }} onClick={() => setOpen(false)} className="mobile-nav-pill">首页</Link>
             {categories.map((c) => (
               <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }} onClick={() => setOpen(false)} className="mobile-nav-pill">{c.name.replace(' 专区','')}</Link>
             ))}
             {NAV_LINKS.map((l) => (
               <Link key={l.to} to={l.to as never} onClick={() => setOpen(false)} className="mobile-nav-pill">{l.label}</Link>
             ))}
-            <Link to="/orders/lookup" onClick={() => setOpen(false)} className="mobile-nav-pill">订单查询</Link>
           </div>
           <div className="flex flex-wrap gap-4 border-t border-border pt-3">
             {user ? (
@@ -132,7 +133,7 @@ export function SiteHeader() {
               <Link to="/login" onClick={() => setOpen(false)} className="text-sm font-semibold text-foreground">登录 / 注册</Link>
             )}
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

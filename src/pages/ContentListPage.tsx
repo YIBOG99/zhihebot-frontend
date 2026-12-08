@@ -40,14 +40,13 @@ export function ContentListPage({ kind }: { kind: ContentRow['kind'] }) {
           <div className="rounded-xl border border-dashed border-border py-20 text-center text-muted-foreground text-sm">暂无内容</div>
         ) : (
           <ul className="space-y-4">
-            {contents.map((c, i) => (
+            {contents.map(c => (
               <li key={c.slug}>
                 <Link to="/content/$slug" params={{ slug: c.slug }}
-                  className="group block rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 reveal-up"
-                  data-reveal-delay={String(i * 60)}>
+                  className="group block rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
                   <h2 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors leading-snug">{c.title}</h2>
                   {c.summary && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground leading-relaxed">{c.summary}</p>}
-                  <p className="mt-3 text-[11px] text-muted-foreground">{new Date(c.created_at).toLocaleDateString('zh-CN')}</p>
+                  {c.created_at && <time dateTime={c.created_at} className="mt-3 block text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString('zh-CN')}</time>}
                 </Link>
               </li>
             ))}

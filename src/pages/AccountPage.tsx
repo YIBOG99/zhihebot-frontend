@@ -2,7 +2,7 @@ import { accountDisplayName } from '@/lib/account-display';
 // 个人中心主页面：统一登录守卫、资料、钱包、邀请、订单与异常恢复入口。
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { LogOut, Package, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Users, Wallet, LogOut, Package, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useAuthSession } from '@/hooks/use-auth-session';
@@ -70,7 +70,7 @@ export function AccountPage() {
       <header className="account-toolbar">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div>
-            <p className="text-sm font-semibold text-foreground">个人中心</p>
+            <h1 className="text-xl font-bold tracking-tight text-foreground">个人中心</h1>
             <p className="mt-0.5 text-[11px] text-muted-foreground">账户、钱包、邀请奖励与订单管理</p>
           </div>
           <div className="flex items-center gap-3">
@@ -96,9 +96,9 @@ export function AccountPage() {
         )}
 
         <nav aria-label="个人中心快捷入口" className="account-shortcuts">
-          <a href="#account-invite" className="spec-chip">邀请好友</a>
-          <a href="#account-wallet" className="spec-chip">我的钱包</a>
-          <a href="#account-orders" className="spec-chip">我的订单</a>
+          <a href="#account-invite" className="spec-chip"><Users size={16} aria-hidden="true" />邀请好友</a>
+          <a href="#account-wallet" className="spec-chip"><Wallet size={16} aria-hidden="true" />我的钱包</a>
+          <a href="#account-orders" className="spec-chip"><Package size={16} aria-hidden="true" />我的订单</a>
         </nav>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
           <ProfileSummaryCard

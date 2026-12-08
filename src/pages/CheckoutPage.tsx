@@ -89,7 +89,7 @@ export function CheckoutPage() {
   const [backupQuote, setBackupQuote] = useState<WechatBackupQuote | null>(null);
   const [payChannel, setPayChannel] = useState<'choose' | PayChannel>('choose');
   /** 切换通道进行中（防连点重复改单） */
-  const [switching, setSwitching] = useState(false);
+  const [openingChannel, setOpeningChannel] = useState<PayChannel | null>(null);
   /** 余额支付执行中 */
   const [balancePaying, setBalancePaying] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -352,7 +352,7 @@ export function CheckoutPage() {
       scrollToTopNow();
       return;
     }
-    setSwitching(true);
+    setOpeningChannel(c);
     try {
       if (c === 'wechat_backup') {
         setBackupQuote(await openWechatBackup(result.orderNo, orderPwHash));
@@ -371,7 +371,7 @@ export function CheckoutPage() {
       toast.error(error instanceof Error ? error.message : '支付暂不可用');
     } finally {
       void refreshSettings();
-      setSwitching(false);
+      setOpeningChannel(null);
     }
   }
 
@@ -463,10 +463,10 @@ export function CheckoutPage() {
                 const Icon = CHANNEL_ICON[c.icon] ?? QrCode;
                 const feeAmt = feeOf(c.id);
                 return (
-                  <button key={c.id} disabled={switching} onClick={() => void handlePickChannel(c.id)}
-                    className={CHANNEL_CARD_BASE}>
+                  <button key={c.id} disabled={openingChannel !== null} aria-busy={openingChannel === c.id} onClick={() => void handlePickChannel(c.id)}
+                    className={`checkout-channel ${CHANNEL_CARD_BASE}`}>
                     <span className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
-                      <Icon size={16} className={TONE_TEXT[c.tone]} /> {c.label}
+                      {openingChannel === c.id ? <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <Icon size={16} aria-hidden="true" className={TONE_TEXT[c.tone]} />} {c.label}
                       <span className={`text-[11px] font-semibold ${rateOf(c.id) > 0 ? 'text-warning' : 'text-success'}`}>
                         {c.id === 'usdt' ? '（按网络计费）' : rateOf(c.id) ? `（手续费率 ${rateOf(c.id)}%）` : '（免手续费）'}
                       </span>
@@ -474,7 +474,7 @@ export function CheckoutPage() {
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{recLabel}</span>
                       )}
                     </span>
-                    {c.id !== 'usdt' && <span className="text-xs text-muted-foreground">手续费 ¥{feeAmt.toFixed(2)} · 应付 ¥{(result.amount + feeAmt).toFixed(2)}</span>}
+                    {c.id !== 'usdt' && <span className="text-xs text-muted-foreground">应付 <strong className="text-base tabular-nums text-foreground">¥{(result.amount + feeAmt).toFixed(2)}</strong>（含手续费 ¥{feeAmt.toFixed(2)}）</span>}
                     {c.id === 'balance' && (
                       <span className={`text-[11px] font-semibold ${balanceAvailable < balanceDue ? 'text-warning' : 'text-success'}`}>
                         可用余额 ¥{balanceAvailable.toFixed(2)}{balanceAvailable < balanceDue ? ' · 余额不足' : ''}
@@ -619,13 +619,11 @@ export function CheckoutPage() {
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Quantity */}
           <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">购买数量</label>
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="h-9 w-9 rounded-lg border border-border text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors">−</button>
+            <span className="mb-2 block text-sm font-semibold text-foreground">购买数量</span>
+            <div className="product-stepper" role="group" aria-label="购买数量">
+              <button type="button" aria-label="减少数量" disabled={quantity <= 1} onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button>
               <QuantityInput value={quantity} onChange={setQuantity} />
-              <button type="button" onClick={() => setQuantity(Math.min(2147483647, quantity + 1))}
-                className="h-9 w-9 rounded-lg border border-border text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors">+</button>
+              <button type="button" aria-label="增加数量" disabled={quantity >= 2147483647} onClick={() => setQuantity(Math.min(2147483647, quantity + 1))}>+</button>
             </div>
           </div>
 
