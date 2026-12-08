@@ -49,7 +49,7 @@ export function HomePage() {
     { label: '累计成交订单', value: metrics ? metrics.completed_orders + metrics.display_sales_base : undefined },
   ];
 
-  const hot = products.filter((p) => p.is_hot).slice(0, 3);
+  const hot = products.filter((p) => p.is_hot);
   const [search, setSearch] = useState('');
   const [zone, setZone] = useState('');
   const term = search.trim().toLocaleLowerCase();
@@ -129,7 +129,7 @@ export function HomePage() {
         </nav>
       </section>
 
-      <section className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
+      {(loadingProducts || hot.length > 0) && <section className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <h2 className="mt-2 text-2xl font-black tracking-tight text-foreground sm:text-3xl">本周爆款</h2>
@@ -137,7 +137,7 @@ export function HomePage() {
           <a href="#catalog" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">全部商品 <ChevronRight size={15} /></a>
         </div>
         {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} metrics={metrics} />)}</div>}
-      </section>
+      </section>}
 
       <section id="catalog" tabIndex={-1} aria-labelledby="catalog-title" className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">

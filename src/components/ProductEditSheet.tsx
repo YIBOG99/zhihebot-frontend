@@ -230,7 +230,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, prod
               </label>
               <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
                 <input type="checkbox" checked={d.is_hot} onChange={(e) => set('is_hot', e.target.checked)} className="h-4 w-4 accent-primary" />
-                标记热销
+                在首页「本周爆款」展示
               </label>
             </div>
           </Group>
