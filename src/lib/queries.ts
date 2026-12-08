@@ -21,7 +21,7 @@ export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
-    const response = await fetch(`/api/zpay/storefront/${resource}`, { signal: AbortSignal.timeout(5500) });
+    const response = await fetch(`/api/zpay/storefront/${resource}`, { cache: resource === 'metrics' ? 'no-store' : 'default', signal: AbortSignal.timeout(5500) });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       return await response.json() as T;
     }
@@ -39,8 +39,8 @@ export function useStoreMetrics() {
       if (error) throw error;
       return data;
     },
-    staleTime: 15_000,
-    refetchInterval: 30_000,
+    staleTime: 0,
+    refetchInterval: 10_000,
   });
 }
 

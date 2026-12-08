@@ -4,7 +4,7 @@ const endpoints = {
     path: 'products?select=*&is_active=eq.true&parent_code=is.null&order=sort_order',
     ttl: 20,
   },
-  '/api/zpay/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 15, method: 'POST' },
+  '/api/zpay/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 0, method: 'POST' },
 };
 
 export async function storefrontPublic(request, context, origin, publishableKey, readJson) {
@@ -22,7 +22,7 @@ export async function storefrontPublic(request, context, origin, publishableKey,
   if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
   url.search = '';
   const cacheKey = new Request(url);
-  const cache = globalThis.caches?.default;
+  const cache = route.ttl > 0 ? globalThis.caches?.default : undefined;
   const cached = await cache?.match(cacheKey).catch(() => undefined);
   if (cached) return cached;
 
@@ -34,7 +34,7 @@ export async function storefrontPublic(request, context, origin, publishableKey,
     });
     if (!upstream.ok) throw new Error('Public store read failed');
     const response = Response.json(upstream.data, { headers: {
-      'Cache-Control': 'public, max-age=' + route.ttl,
+      'Cache-Control': route.ttl > 0 ? 'public, max-age=' + route.ttl : 'no-store',
       'X-Content-Type-Options': 'nosniff',
     } });
     if (cache) context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));

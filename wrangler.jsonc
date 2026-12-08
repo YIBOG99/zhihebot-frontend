@@ -13,7 +13,7 @@
   },
   "previews": {},
   "keep_vars": true,
-  "vars": { "ZPAY_ENABLED": "true" },
+  "vars": { "ZPAY_ENABLED": "true", "USDT_ENABLED": "true" },
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker/index.js"
 }

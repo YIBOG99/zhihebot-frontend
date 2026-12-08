@@ -1,3 +1,4 @@
+import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { Search, Loader2, KeyRound, AlertCircle, ArrowUpRight, Clipboard, PackageCheck, Activity, MessagesSquare } from 'lucide-react';
@@ -48,6 +49,7 @@ export function OrderLookupPage() {
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const usdtEnabled = useUsdtEnabled();
   const [verifiedLookup, setVerifiedLookup] = useState<{ _order_id: string; _contact: string; _password_hash: string } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -190,6 +192,10 @@ export function OrderLookupPage() {
                 </footer>
               </article>
 
+              {usdtEnabled && awaitingPayment && order.payment_method === 'usdt' && verifiedLookup && (
+                <UsdtPayment order={order.id} passwordHash={verifiedLookup._password_hash} canCreate={false}
+                  onVerified={() => void customerOperation<OrderView>('lookup', verifiedLookup).then(setOrder).catch(() => {})} />
+              )}
               {awaitingPayment && <div className="experience-panel order-progress">
                 <p>{order.payment_method ? '暂未核实到账。如果已经付款，请勿重复支付。' : '订单正在等待付款。'}</p>
                 {order.expires_at && <PayCountdownBar expiresAt={order.expires_at} />}

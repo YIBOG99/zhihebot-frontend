@@ -43,7 +43,7 @@ export function HomePage() {
   const stats = [
     { label: '上架商品', value: metrics?.active_products },
     { label: '可用库存', value: settings ? stockLabel : undefined },
-    { label: '累计成交订单', value: metrics?.completed_orders },
+    { label: '累计成交订单', value: metrics ? metrics.completed_orders + metrics.display_sales_base : undefined },
   ];
 
   const hot = products.filter((p) => p.is_hot).slice(0, 3);

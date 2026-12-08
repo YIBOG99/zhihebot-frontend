@@ -18,6 +18,7 @@ const PAYMENT_OPTIONS = [
   { value: 'alipay', label: '支付宝1' },
   { value: 'alipay_qr', label: '支付宝2' },
   { value: 'wechat', label: '微信支付' },
+  { value: 'usdt', label: 'USDT（Polygon / TRON）' },
 ] as const;
 
 interface Props {

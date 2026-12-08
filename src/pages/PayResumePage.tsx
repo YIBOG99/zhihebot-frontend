@@ -1,3 +1,4 @@
+import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
 import { ownOrder } from '@/lib/customer-operation';
 import { payWithBalance, useMyWallet } from '@/lib/wallet';
 import { useState } from 'react';
@@ -16,6 +17,7 @@ export function PayResumePage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { user, loading } = useAuthSession();
   const enabled = useZpayEnabled();
+  const usdtEnabled = useUsdtEnabled();
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -38,7 +40,7 @@ export function PayResumePage() {
   const canPay = pending && !timedOut && enabled;
   const rules = settings?.checkout_channels;
   const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat'] : product?.payment_methods ?? [])
-    .filter(({ id: channel }) => !bound || channel === bound);
+    .filter(({ id: channel }) => order?.payment_method !== 'usdt' && (!bound || channel === bound));
   const fee = (channel: CheckoutChannel) => bound ? Number(order?.channel_fee ?? 0)
     : checkoutChannelFee(Number(order?.amount ?? 0), rules?.[channel]?.rate ?? 0);
   const payable = (channel: CheckoutChannel) => Number((Number(order?.amount ?? 0) + (bound ? 0 : fee(channel))).toFixed(2));
@@ -101,6 +103,11 @@ export function PayResumePage() {
                     finally { setBusy(false); setBalanceArmed(false); }
                   }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'}</button>
                 )}
+                {usdtEnabled && pending && !order.is_recharge && (order.payment_method === 'usdt' ||
+                  (!timedOut && !order.payment_method && product?.payment_methods?.includes('usdt'))) && (
+                  <UsdtPayment order={order.id} canCreate={!timedOut && order.payment_method !== 'usdt'}
+                    onVerified={() => void orderQuery.refetch()} />
+                )}
                 {canPay && channels.map((channel) => (
                   <button key={channel.id} type="button" disabled={busy || checking}
                     className="rounded-lg border border-border px-4 py-2 disabled:opacity-60"
@@ -112,7 +119,7 @@ export function PayResumePage() {
                       finally { setBusy(false); void orderQuery.refetch(); void refreshSettings(); }
                     }}>{busy ? '正在打开…' : attempt ? `继续${channel.label}（尚未付款）` : channel.label}<span className="block text-xs text-muted-foreground">手续费 ¥{fee(channel.id as CheckoutChannel).toFixed(2)} · 应付 ¥{payable(channel.id as CheckoutChannel).toFixed(2)}</span></button>
                 ))}
-                {pending && !attempt && !bound && <button type="button" disabled={busy}
+                {pending && !attempt && !bound && order.payment_method !== 'usdt' && <button type="button" disabled={busy}
                   className="rounded-lg border border-border px-4 py-2"
                   onClick={async () => {
                     if (!cancelArmed) { setCancelArmed(true); return; }

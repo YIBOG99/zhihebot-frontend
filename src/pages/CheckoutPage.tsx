@@ -1,3 +1,4 @@
+import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { useQueryClient } from '@tanstack/react-query';
 import { availableCheckoutChannels, checkoutChannelFee, checkoutPaymentAttempt, checkZpayStatus, openZpay, useZpayEnabled } from '@/lib/zpay';
@@ -38,6 +39,7 @@ export function CheckoutPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const navigate = useNavigate();
   const zpay = useZpayEnabled();
+  const usdtEnabled = useUsdtEnabled();
   const { data: product, isLoading } = useProduct(id);
   const { data: settings, isLoading: settingsLoading, refetch: refreshSettings } = useSiteSettings();
   const { user } = useAuthSession();
@@ -212,6 +214,10 @@ export function CheckoutPage() {
   const isRecharge = product.id.startsWith('recharge-');
   const rules = settings?.checkout_channels;
   const externalChannels = zpay ? availableCheckoutChannels(PAY_CHANNELS, rules, product.payment_methods ?? []) : [];
+  if (usdtEnabled && !isRecharge && product.payment_methods?.includes('usdt')) {
+    const channel = PAY_CHANNELS.find(item => item.id === 'usdt');
+    if (channel) externalChannels.push({ ...channel, desc: '支持 Polygon 和 TRON，按锁定报价转账后自动核账。' });
+  }
   const hasExternalPaymentChannels = externalChannels.length > 0;
   const pickableChannels = user && wallet && wallet.available > 0 && hasExternalPaymentChannels
     ? [...externalChannels, ...PAY_CHANNELS.filter((channel) => channel.id === 'balance')]
@@ -333,8 +339,11 @@ export function CheckoutPage() {
       setPayChannel('balance');
       return;
     }
-    // USDT 免手续费，但仍必须把所选支付方式写回订单，方便后台核账与筛选。
-    // 与其他人工核账通道一样，调用服务端 RPC 记录 payment_method 后再展示地址。
+    if (c === 'usdt') {
+      setPayChannel('usdt');
+      scrollToTopNow();
+      return;
+    }
     setSwitching(true);
     try {
       if (zpay) { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
@@ -374,8 +383,6 @@ export function CheckoutPage() {
 
   if (result) {
     const paymentFinalized = gatewayProgress === 'paid' || gatewayProgress === 'settled' || gatewayProgress === 'review';
-    const usdt = settings?.payment?.usdt;
-    const usdtNetwork = usdt?.network?.trim() || 'TRC20';
     return (
       <div className="mx-auto max-w-2xl px-4 sm:px-6 py-12">
         <div className="glow-frame rounded-2xl border border-success/30 bg-success/5 p-6 text-center">
@@ -544,31 +551,14 @@ export function CheckoutPage() {
         )}
 
         {/* USDT —— 独立通道，仅展示链上收款地址 */}
-        {!paymentFinalized && !payExpired && payChannel === 'usdt' && (
-          <div className="mt-6 space-y-3">
-            {usdt?.address ? (
-              <div className="rounded-xl border border-border bg-card p-5">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-warning">USDT · {usdtNetwork}</p>
-                <p className="select-all text-sm font-mono leading-relaxed break-all text-foreground">{usdt.address}</p>
-                {usdt.note && <p className="mt-2 text-[11px] leading-relaxed text-danger">{usdt.note}</p>}
-                <button type="button"
-                  onClick={() => copyValue('usdt', usdt.address!)}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border py-2.5 text-xs font-semibold text-foreground transition-colors hover:border-warning/50">
-                  {copied === 'usdt' ? <><Check size={13} className="text-success" /> 地址已复制</> : <><Copy size={13} /> 复制收款地址</>}
-                </button>
-                <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-                  请在交易所选择 <b className="text-foreground">{usdtNetwork}</b> 网络提币到上方地址，金额按应付 <span className="font-mono text-foreground">¥{result.amount.toFixed(2)}</span> 折算等值 USDT。务必让提币网络与此处配置完全一致，错误网络可能造成资产永久丢失。
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-warning/30 bg-warning/5 p-5 text-sm text-muted-foreground">店主尚未配置 USDT 收款地址，请改用其他支付方式或联系客服。</div>
-            )}
-            <p className="text-[11px] leading-relaxed text-muted-foreground">转账时请务必备注订单号 <span className="font-mono text-foreground">{result.orderNo}</span>，以便快速核账。</p>
-            <button onClick={() => setPayChannel('choose')} className="text-xs text-muted-foreground hover:text-foreground transition-colors">← 更换支付方式</button>
+        {!paymentFinalized && payChannel === 'usdt' && (
+          <div className="mt-6">
+            <UsdtPayment order={result.orderNo} passwordHash={orderPwHash} canCreate={!payExpired}
+              onVerified={() => setGatewayProgress('paid')} />
+            <button type="button" className="mt-2 text-xs text-muted-foreground" onClick={() => setPayChannel('choose')}>返回支付方式</button>
           </div>
         )}
 
-        {/* 支付宝人工转账 —— 跳转独立收款页（与微信同款交互：展示收款码 + 保留复制账号转账） */}
         {!paymentFinalized && !payExpired && payChannel === 'alipay_manual' && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-card p-5">

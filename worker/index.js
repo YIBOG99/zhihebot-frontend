@@ -1,3 +1,4 @@
+import { recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
@@ -172,10 +173,47 @@ async function createOrder(request,env,ctx) {
  }
 }
 
+async function handleUsdt(request,env,ctx) {
+ if(request.method!=="POST" || request.headers.get("Origin")!==new URL(request.url).origin)
+   return json({message:"请求方式或来源无效"},403);
+ if(env.USDT_ENABLED!=="true" || !env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+   return json({message:"USDT 支付暂不可用"},503);
+ try{
+  const {order,passwordHash,network,txid,readOnly}=await readBody(request,1600)??{};
+  if(!/^ZH[0-9]{8}[A-Z0-9]{6}$/.test(order??"") || !Object.hasOwn(usdtNetworks,network) ||
+    (txid!=null && (typeof txid!=="string" || !txHash.test(txid))))
+    return json({message:"请检查订单编号、链和交易哈希"},400);
+  const buyer=await userId(request);
+  if(!buyer && request.headers.has("Authorization"))return json({message:"请重新登录"},401);
+  const db=database(env);
+  const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY.trim());
+  if(!device || await db("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:order}))
+    return json({message:"当前设备无法使用此支付方式"},403);
+  const args={_order:order,_network:network,_buyer:buyer,_hash:typeof passwordHash==="string"?passwordHash:null,
+    _recipient:usdtNetworks[network].recipient};
+  let quote=await db("rpc/usdt_open_quote",{...args,_rate:null});
+  if(!quote && !txid && readOnly!==true)quote=await db("rpc/usdt_open_quote",{...args,_rate:await usdtRate(env,readJson)});
+  if(!quote)return json({message:"无法为该订单生成或读取 USDT 报价"},409);
+  if(txid && !quote.verified_at){
+   const confirmed=await recordUsdt(db,readJson,quote,txid);
+   if(confirmed){
+    ctx.waitUntil(pushWecomOrders(db,order).catch(()=>console.warn("USDT payment notification deferred")));
+    quote.verified_at=new Date().toISOString();
+   }
+  }
+  return json(quote);
+ }catch(error){
+  if(error instanceof SyntaxError || error instanceof RangeError)return json({message:"请求格式有误"},400);
+  return json({message:"链上查询或报价暂不可用，请稍后再试"},503);
+ }
+}
+
 export default {
  async scheduled(_event,env) {
   const db=database(env);
   const jobs=[];
+  if(env.USDT_ENABLED==="true" && env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+   jobs.push(sweepUsdt(db,readJson,order=>pushWecomOrders(db,order)));
   if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
   if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(pushWecomOrders(db));
   if(deliveryMailReady(env)&&env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(sendDeliveryEmails(db,env));
@@ -190,6 +228,10 @@ export default {
   }
   const operation=/^\/api\/zpay\/customer\/(lookup|recharge|balance|orders)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
+  if(path==="/api/zpay/usdt/config")return request.method==="GET"
+   ? json({enabled:env.USDT_ENABLED==="true" && Boolean(env.SUPABASE_SERVICE_ROLE_KEY?.trim())})
+   : json({message:"请求方式无效"},405,{Allow:"GET"});
+  if(path==="/api/zpay/usdt/order")return handleUsdt(request,env,ctx);
   if(path==="/api/zpay/order")return createOrder(request,env,ctx);
   if(path==="/pay/quick"){
    if(request.method==="GET")return Response.redirect(new URL("/",request.url),302);
@@ -200,7 +242,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"product-content-blocks-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"sales-usdt-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
