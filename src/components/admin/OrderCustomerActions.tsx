@@ -12,8 +12,9 @@ export function OrderCustomerActions({ order, reload }: { order: OrderRow; reloa
   const [confirmed, setConfirmed] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [checkNote, setCheckNote] = useState('');
-  const manual = (order.status === 'pending_payment' || order.status === 'pay_processing') &&
-    order.payment_status === 'pending' && !order.is_recharge &&
+  const manuallyVerifiable = ((order.status === 'pending_payment' || order.status === 'pay_processing') && order.payment_status === 'pending') ||
+    (order.payment_method === 'wechat_backup' && order.status === 'closed' && order.close_reason === 'timeout_auto' && order.payment_status === 'cancelled');
+  const manual = manuallyVerifiable && !order.is_recharge &&
     !!order.payment_method && !['usdt', 'balance'].includes(order.payment_method);
   const providerOrder = order.zpay_transactions?.provider_order_no;
 

@@ -1,8 +1,9 @@
+import { ImageUploadField } from '@/components/ImageUploadField';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { patchSiteSetting, readSiteSetting } from '@/lib/queries';
-import type { CheckoutChannelRules } from '@/lib/types';
+import type { CheckoutChannelRules, PaymentChannels } from '@/lib/types';
 import { isPaymentVisible, MANAGED_PAYMENT_CHANNELS, type PaymentVisibilityKey } from '@/lib/pay-channels';
 import { UsdtSettingsCard } from './UsdtSettingsCard';
 import { ZpayDiagnosticCard } from './ZpayDiagnosticCard';
@@ -12,6 +13,12 @@ type Draft = Partial<Record<PaymentVisibilityKey, { enabled: boolean; rate: stri
 
 export function CheckoutChannelSettings() {
   const query = useQuery({ queryKey: ['checkout-channel-settings'], queryFn: () => readSiteSetting<CheckoutChannelRules>('checkout_channels') });
+  const payment = useQuery({ queryKey: ['wechat-backup-qr'], queryFn: () => readSiteSetting<PaymentChannels>('payment') });
+  const [qrDraft, setQrDraft] = useState<string>();
+  const [uploading, setUploading] = useState(false);
+  const storedQr = payment.data?.wechat_backup?.qr_url ?? '';
+  const qrUrl = qrDraft ?? storedQr;
+  const qrChanged = qrDraft !== undefined && qrDraft.trim() !== storedQr;
   const client = useQueryClient();
   const [changes, setChanges] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
@@ -24,15 +31,29 @@ export function CheckoutChannelSettings() {
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!query.isSuccess || !Object.keys(changes).length || saving) return;
+    if (!query.isSuccess || (!Object.keys(changes).length && !qrChanged) || saving || uploading) return;
     if (channels.some(({ id, configurableFee }) => configurableFee && changes[id] && (!/^\d{1,3}(\.\d{1,2})?$/.test(value(id).rate) || Number(value(id).rate) > 100))) {
       toast.error('手续费率须为 0–100%，最多两位小数');
+      return;
+    }
+    if ((qrChanged || changes.wechat_backup?.enabled) && value('wechat_backup').enabled &&
+      !/^https:\/\/\S+$/.test(qrUrl.trim())) {
+      toast.error('请先上传微信备用收款码');
+      return;
+    }
+    if (qrChanged && qrUrl.trim() && !/^https:\/\/\S+$/.test(qrUrl.trim())) {
+      toast.error('请使用 HTTPS 图片地址');
       return;
     }
     const settings = Object.fromEntries(channels.filter(({ id }) => changes[id]).map(({ id, configurableFee }) => [id, { enabled: value(id).enabled, rate: configurableFee ? Number(value(id).rate) : 0 }]));
     setSaving(true);
     try {
-      await patchSiteSetting('checkout_channels', settings);
+      if (qrChanged) {
+        await patchSiteSetting('payment', { wechat_backup: { qr_url: qrUrl.trim() } });
+        await payment.refetch();
+        setQrDraft(undefined);
+      }
+      if (Object.keys(settings).length) await patchSiteSetting('checkout_channels', settings);
       await Promise.all([query.refetch(), client.invalidateQueries({ queryKey: ['site-settings'] })]);
       setChanges({});
       toast.success('支付通道设置已保存');
@@ -51,6 +72,13 @@ export function CheckoutChannelSettings() {
                 <input type="checkbox" disabled={saving} checked={value(id).enabled}
                   onChange={event => update(id, { enabled: event.target.checked })} /> 显示{label}
               </label>
+              {id === 'wechat_backup' && <div className="w-full space-y-2">
+                <p className="text-xs text-muted-foreground">顾客使用微信扫码，后台核对实收金额和收款流水后可文本发货。</p>
+                {payment.isSuccess ? <ImageUploadField purpose="qr" value={qrUrl} onChange={setQrDraft} onUploadingChange={setUploading} /> :
+                  <button type="button" className="text-xs text-primary" onClick={() => void payment.refetch()}>
+                    {payment.isError ? '收款码读取失败，点击重试' : '正在读取收款码…'}
+                  </button>}
+              </div>}
               {configurableFee && <label className="flex items-center gap-2 text-sm">手续费率
                 <input type="text" inputMode="decimal" maxLength={6} disabled={saving} value={value(id).rate}
                   onChange={event => update(id, { rate: event.target.value })}
@@ -58,7 +86,7 @@ export function CheckoutChannelSettings() {
               </label>}
             </div>
           ))}
-          <button type="submit" disabled={saving || !Object.keys(changes).length} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? '保存中…' : '保存支付方式'}</button>
+          <button type="submit" disabled={saving || uploading || (!Object.keys(changes).length && !qrChanged)} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? '保存中…' : '保存支付方式'}</button>
         </form>}
       <details className="rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-sm">收款地址与通道检测</summary>

@@ -1,3 +1,5 @@
+import { WechatBackupPayment } from '@/components/WechatBackupPayment';
+import { openWechatBackup, type WechatBackupQuote } from '@/lib/customer-operation';
 import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { useQueryClient } from '@tanstack/react-query';
@@ -13,7 +15,7 @@ import { requestCaptcha, type CaptchaChallenge } from '@/lib/order-captcha';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useMyRewardCoupons, type RewardCoupon } from '@/lib/referral';
-import { isPaymentVisible, PAY_CHANNELS, CASHIER_PATH, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
+import { isChannelConfigured, isPaymentVisible, PAY_CHANNELS, CASHIER_PATH, CHANNEL_CARD_BASE, TONE_TEXT, type PayChannel } from '@/lib/pay-channels';
 import { useMyWallet, payWithBalance, switchOrderChannel } from '@/lib/wallet';
 import { formatYuan, scrollToTopNow } from '@/lib/utils';
 import type { CheckoutChannel } from '@/lib/types';
@@ -83,6 +85,7 @@ export function CheckoutPage() {
    * 'choose' 屏挑选通道（用户明确要求），因此建单时通道未知，只能先按免手续费口径建单，
    * 选定后再调 order_set_payment_method 把通道与手续费写回订单。
    */
+  const [backupQuote, setBackupQuote] = useState<WechatBackupQuote | null>(null);
   const [payChannel, setPayChannel] = useState<'choose' | PayChannel>('choose');
   /** 切换通道进行中（防连点重复改单） */
   const [switching, setSwitching] = useState(false);
@@ -218,6 +221,9 @@ export function CheckoutPage() {
     const channel = PAY_CHANNELS.find(item => item.id === 'usdt');
     if (channel) externalChannels.push({ ...channel, desc: '支持 Polygon 和 TRON，按锁定报价转账后自动核账。' });
   }
+  if (!isRecharge && isPaymentVisible('wechat_backup', rules) && isChannelConfigured('wechat_backup', settings?.payment)) {
+    externalChannels.push(PAY_CHANNELS.find(channel => channel.id === 'wechat_backup')!);
+  }
   const hasExternalPaymentChannels = externalChannels.length > 0;
   const pickableChannels = user && wallet && wallet.available > 0 && hasExternalPaymentChannels && isPaymentVisible('balance', rules)
     ? [...externalChannels, ...PAY_CHANNELS.filter((channel) => channel.id === 'balance')]
@@ -346,6 +352,12 @@ export function CheckoutPage() {
     }
     setSwitching(true);
     try {
+      if (c === 'wechat_backup') {
+        setBackupQuote(await openWechatBackup(result.orderNo, orderPwHash));
+        setPayChannel(c);
+        scrollToTopNow();
+        return;
+      }
       if (zpay) { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
       const r = await switchOrderChannel(result.orderNo, c, orderPwHash);
       console.log('[Checkout] switch channel', { order: result.orderNo, channel: c, ok: r.ok, amount: r.amount, msg: r.message });
@@ -503,6 +515,10 @@ export function CheckoutPage() {
             </div>
             <button onClick={() => setPayChannel('choose')} className="text-xs text-muted-foreground hover:text-foreground transition-colors">← 更换支付方式</button>
           </div>
+        )}
+
+        {!paymentFinalized && !payExpired && payChannel === 'wechat_backup' && backupQuote && (
+          <WechatBackupPayment quote={backupQuote} order={result.orderNo} />
         )}
 
         {/* Wechat pay — 跳转独立收款页 */}
