@@ -96,11 +96,11 @@ export function AccountPage() {
         )}
 
         <nav aria-label="个人中心快捷入口" className="account-shortcuts">
+          <a href="#account-invite" className="spec-chip">邀请好友</a>
           <a href="#account-wallet" className="spec-chip">我的钱包</a>
           <a href="#account-orders" className="spec-chip">我的订单</a>
-          <a href="#account-invite" className="spec-chip">邀请好友</a>
         </nav>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
           <ProfileSummaryCard
             username={accountDisplayName(user)}
             profile={profile}
@@ -109,10 +109,14 @@ export function AccountPage() {
             isAdmin={adminState === 'granted'}
           />
 
-          <section id="account-wallet" aria-label="我的钱包" className="scroll-mt-24">
-            <WalletCard />
+          <section id="account-invite" aria-label="邀请好友" className="scroll-mt-24">
+            <InviteCard referral={referral} />
           </section>
         </div>
+
+        <section id="account-wallet" aria-label="我的钱包" className="scroll-mt-24">
+          <WalletCard />
+        </section>
 
         <StatsCards stats={stats} loading={loadingOrders} />
 
@@ -120,9 +124,7 @@ export function AccountPage() {
           <MyOrdersPanel orders={orders} loading={loadingOrders} err={err} onChanged={() => { void refresh(); }} />
         </section>
 
-        <section id="account-invite" aria-label="邀请好友" className="scroll-mt-24">
-          <InviteCard referral={referral} />
-        </section>
+
       </div>
     </main>
   );

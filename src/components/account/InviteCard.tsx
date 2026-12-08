@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Copy, Link2, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Link2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { bindReferralCode, buildShareLink, type UseReferral } from '@/lib/referral';
 import { copyDeliveryText } from '@/components/DeliveryPanel';
@@ -10,9 +10,15 @@ export function InviteCard({ referral }: { referral: UseReferral }) {
   const [binding, setBinding] = useState(false);
   const link = buildShareLink(inviteCode);
 
+  const [copied, setCopied] = useState<string>();
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(feedbackTimer.current), []);
+
   async function copy(value: string) {
-    if (await copyDeliveryText(value)) toast.success('已复制');
-    else toast.error('复制失败，请手动复制');
+    if (!await copyDeliveryText(value)) { toast.error('复制失败，请手动复制'); return; }
+    clearTimeout(feedbackTimer.current);
+    setCopied(value);
+    feedbackTimer.current = setTimeout(() => setCopied(undefined), 2000);
   }
 
   async function bind(event: React.FormEvent) {
@@ -33,22 +39,24 @@ export function InviteCard({ referral }: { referral: UseReferral }) {
   }
 
   return (
-    <div className="experience-panel space-y-4">
+    <div className="experience-panel invite-panel space-y-4">
       <h2 className="experience-title"><Users size={17} /> 邀请好友</h2>
       <p className="text-sm text-muted-foreground">好友通过链接注册后可绑定你的邀请。成功邀请 {stats?.inviteCount ?? '—'} 人。</p>
       {inviteCode && link ? (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2">
           <div className="rounded-xl border border-border bg-input p-3">
             <p className="text-xs text-muted-foreground">专属邀请码</p>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <strong className="font-mono tracking-widest text-primary">{inviteCode}</strong>
-              <button type="button" className="experience-quiet" onClick={() => void copy(inviteCode)}><Copy size={14} /> 复制邀请码</button>
+              <button type="button" className="experience-quiet" aria-live="polite" onClick={() => void copy(inviteCode)}>{copied === inviteCode ? <><Check size={14} /> 已复制邀请码</> : <><Copy size={14} /> 复制邀请码</>}</button>
             </div>
           </div>
           <div className="min-w-0 rounded-xl border border-border bg-input p-3">
             <p className="text-xs text-muted-foreground">专属邀请链接</p>
-            <p className="my-2 break-all text-xs">{link}</p>
-            <button type="button" className="experience-quiet" onClick={() => void copy(link)}><Link2 size={14} /> 复制链接</button>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 flex-1 break-all text-xs leading-relaxed">{link}</p>
+            <button type="button" className="experience-quiet" aria-live="polite" onClick={() => void copy(link)}>{copied === link ? <><Check size={14} /> 已复制链接</> : <><Link2 size={14} /> 复制链接</>}</button>
+            </div>
           </div>
         </div>
       ) : (

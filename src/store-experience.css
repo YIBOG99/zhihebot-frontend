@@ -579,3 +579,37 @@
 @media (max-width:639px) {
   .storefront-shell:has(.quantum-home) { --home-header-height: 3.9rem; }
 }
+
+:is(.storefront-shell,.admin-glass) {
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --experience-ink: linear-gradient(110deg,#ace9ed,#c4c6ff 58%,#e6c3ec);
+  --muted-foreground: #b9c6d9;
+  --glass-fill: linear-gradient(135deg,#25334aee,#161c30f2 55%,#221e35ef);
+  --glass-rim: linear-gradient(140deg,#a5ced775,#8a93c32c 48%,#ab91c45c);
+}
+:is(.storefront-shell,.admin-glass) :is(h2,h3) { letter-spacing: -.016em; }
+.storefront-shell .experience-title { font-size: 1.05rem; line-height: 1.45; }
+:is(.storefront-shell,.admin-glass) :is(input,textarea,select) { accent-color: #adaaf6; }
+.storefront-shell .invite-panel {
+  background: radial-gradient(ellipse at 95% 0,#68bcb321,transparent 58%),var(--glass-fill) padding-box,
+    var(--glass-rim) border-box;
+}
+.invite-panel .experience-quiet { min-height: 44px; }
+.invite-panel strong { color: #c3bbff; font-variant-numeric: slashed-zero tabular-nums; }
+.account-shortcuts .spec-chip { text-align: center; }
+.account-glass:has(#account-invite:target) a[href="#account-invite"],
+.account-glass:has(#account-wallet:target) a[href="#account-wallet"],
+.account-glass:has(#account-orders:target) a[href="#account-orders"] {
+  background: #9baafa29; border-color: #b7c5ff70; color: #e3eaff;
+}
+@media(hover:hover) {
+  :is(.storefront-shell,.admin-glass) :is(.experience-quiet,.spec-chip,.nav-pill):hover {
+    border-color: #a6c9d785; color: #ebf4ff;
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  :is(.storefront-shell,.admin-glass) :is(.experience-quiet,.spec-chip,.nav-pill,.admin-module-rail > button) {
+    transition: background-color .16s ease-out,border-color .16s ease-out,color .16s ease-out,translate .12s ease-out;
+  }
+  :is(.storefront-shell,.admin-glass) :is(.experience-quiet,.spec-chip,.admin-module-rail > button):active:not(:disabled) { translate: 0 1px; }
+}
