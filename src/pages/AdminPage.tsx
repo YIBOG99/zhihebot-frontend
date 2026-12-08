@@ -1087,6 +1087,39 @@ function CardsTab() {
   const [err, setErr] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
 
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!confirmId) return;
+    const timer = window.setTimeout(() => setConfirmId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmId]);
+
+  async function deleteCard(id: string) {
+    if (deleting) return;
+    if (confirmId !== id) { setConfirmId(id); return; }
+    setDeleting(true);
+    setConfirmId(null);
+    try {
+      const { data, error } = await supabase.from('card_secrets').delete()
+        .eq('id', id).eq('status', 'unused').is('order_id', null).is('used_at', null)
+        .select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        toast.error('卡密已变更或无法删除，请核对最新库存');
+        await load();
+        return;
+      }
+      setCards(previous => previous.filter(card => card.id !== id));
+      toast.success('卡密已删除');
+    } catch {
+      toast.error('删除失败，请刷新库存后重试');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   useEffect(() => {
     supabase.from('products').select('id,title').order('title').then(({ data }) => setProducts((data ?? []) as Product[]));
   }, []);
@@ -1149,12 +1182,18 @@ function CardsTab() {
         {loading ? <div className="py-8 text-center text-muted-foreground text-sm">加载中…</div> : err ? <LoadFail msg={err} onRetry={load} /> : (
           <ul className="space-y-1.5">
             {cards.length === 0 && <li className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">暂无卡密，请先批量导入</li>}
-            {cards.slice(0, 50).map((c) => (
+            {cards.map((c) => (
               <li key={c.id} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-2.5">
                 <code className="font-mono text-xs text-foreground break-all">{c.code}</code>
                 <span className={`ml-3 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                   c.status === 'unused' ? 'bg-success/15 text-success' : c.status === 'used' ? 'bg-muted/20 text-muted-foreground' : 'bg-warning/15 text-warning'
                 }`}>{c.status === 'unused' ? '未使用' : c.status === 'used' ? '已发放' : c.status}</span>
+                {c.status === 'unused' && c.order_id == null && c.used_at == null && (
+                  <button type="button" disabled={deleting} onClick={() => void deleteCard(c.id)}
+                    className="ml-2 shrink-0 rounded-lg border border-danger/40 px-3 py-1.5 text-xs font-medium text-danger disabled:opacity-50">
+                    {confirmId === c.id ? '确认删除' : '删除'}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
