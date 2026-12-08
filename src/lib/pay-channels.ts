@@ -1,6 +1,6 @@
 // 支付通道元数据：结算页、续付页、商品详情标签与后台勾选清单共用同一套定义，
 // 避免多处各抄一份导致「后台能勾但前台无入口」（见 AGENTS.md 三处映射教训）。
-import type { PaymentChannels } from '@/lib/types';
+import type { CheckoutChannelRules, PaymentChannels } from '@/lib/types';
 import { isAlipayPayLink } from '@/lib/alipay-deeplink';
 
 export type PayChannel = 'balance' | 'alipay' | 'wechat' | 'alipay_qr' | 'alipay_manual' | 'usdt';
@@ -86,13 +86,29 @@ export const PAY_CHANNELS: ChannelMeta[] = [
   },
 ];
 
-/** Live payment methods also populate the admin visibility list. */
-export const MANAGED_PAYMENT_CHANNELS = PAY_CHANNELS.filter(channel => !channel.legacyOnly);
+export const usdtNetworkNames = { polygon: 'Polygon', tron: 'TRON（TRC20）' };
+export type UsdtNetwork = keyof typeof usdtNetworkNames;
+export type PaymentVisibilityKey = PayChannel | `usdt_${UsdtNetwork}`;
+export const usdtNetworkIds = Object.keys(usdtNetworkNames) as UsdtNetwork[];
 
-export function isPaymentVisible(id: PayChannel, rules: import('@/lib/types').CheckoutChannelRules | undefined): boolean {
-  const rule = rules?.[id];
-  // Older configurations already enable USDT and balance without explicit keys.
-  return rule?.enabled ?? (id === 'usdt' || id === 'balance');
+/** Live payment methods also populate the admin visibility list. */
+export const MANAGED_PAYMENT_CHANNELS = PAY_CHANNELS
+  .filter(channel => !channel.legacyOnly)
+  .flatMap<{ id: PaymentVisibilityKey; label: string; configurableFee?: boolean }>(channel => (
+    channel.id === 'usdt'
+      ? usdtNetworkIds.map(network => ({ id: `usdt_${network}`, label: `USDT · ${usdtNetworkNames[network]}` }))
+      : [channel]
+  ));
+
+export function isUsdtNetworkVisible(network: UsdtNetwork, rules: CheckoutChannelRules | undefined): boolean {
+  return rules?.[`usdt_${network}`]?.enabled ?? rules?.usdt?.enabled ?? true;
+}
+
+export function isPaymentVisible(id: PaymentVisibilityKey, rules: CheckoutChannelRules | undefined): boolean {
+  if (id === 'usdt') return usdtNetworkIds.some(network => isUsdtNetworkVisible(network, rules));
+  if (id === 'usdt_polygon') return isUsdtNetworkVisible('polygon', rules);
+  if (id === 'usdt_tron') return isUsdtNetworkVisible('tron', rules);
+  return rules?.[id]?.enabled ?? (id === 'balance');
 }
 
 /**

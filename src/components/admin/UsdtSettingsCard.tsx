@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { useUsdtConfig, usdtNetworkNames, type UsdtNetwork } from '@/components/UsdtPayment';
+import { useUsdtConfig } from '@/components/UsdtPayment';
+import { usdtNetworkIds, usdtNetworkNames, type UsdtNetwork } from '@/lib/pay-channels';
 import { supabase } from '@/supabase/client';
 
 type CheckResult = Record<UsdtNetwork, boolean> & { rate: number | null };
-const networkIds = ['polygon', 'tron'] as const;
 
 export function UsdtSettingsCard() {
   const config = useUsdtConfig();
@@ -45,7 +45,7 @@ export function UsdtSettingsCard() {
     <p className="text-sm text-muted-foreground">支持已勾选 USDT 的商品。系统每分钟巡查到账，核账成功后订单进入待交付。</p>
     {config.data && <p className="text-sm text-muted-foreground">报价方式 · {config.data.rateMode === 'fixed' ? '固定汇率' : 'USD/CNY 参考汇率'}，每笔订单锁定报价。</p>}
     {config.data?.networks && <dl className="grid gap-2 lg:grid-cols-2">
-      {networkIds.map(network => {
+      {usdtNetworkIds.map(network => {
         const address = config.data?.networks?.[network];
         return <div key={network} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
           <dt className="text-sm font-semibold">{usdtNetworkNames[network]}</dt>
@@ -60,7 +60,7 @@ export function UsdtSettingsCard() {
     <button type="button" disabled={busy} onClick={() => void check()}
       className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">{busy ? '正在检测…' : '检查链上节点和汇率'}</button>
     {result && <div role="status" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-      {networkIds.map(network => <span key={network} className={result[network] ? 'text-success' : 'text-warning'}>
+      {usdtNetworkIds.map(network => <span key={network} className={result[network] ? 'text-success' : 'text-warning'}>
         {usdtNetworkNames[network]} · {result[network] ? '节点可达' : '节点暂不可用'}
       </span>)}
       <span className={result.rate === null ? 'text-warning' : 'text-muted-foreground'}>

@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { patchSiteSetting, readSiteSetting } from '@/lib/queries';
 import type { CheckoutChannelRules } from '@/lib/types';
-import { isPaymentVisible, MANAGED_PAYMENT_CHANNELS, type PayChannel } from '@/lib/pay-channels';
+import { isPaymentVisible, MANAGED_PAYMENT_CHANNELS, type PaymentVisibilityKey } from '@/lib/pay-channels';
 import { UsdtSettingsCard } from './UsdtSettingsCard';
 import { ZpayDiagnosticCard } from './ZpayDiagnosticCard';
 
 const channels = MANAGED_PAYMENT_CHANNELS;
-type Draft = Partial<Record<PayChannel, { enabled: boolean; rate: string }>>;
+type Draft = Partial<Record<PaymentVisibilityKey, { enabled: boolean; rate: string }>>;
 
 export function CheckoutChannelSettings() {
   const query = useQuery({ queryKey: ['checkout-channel-settings'], queryFn: () => readSiteSetting<CheckoutChannelRules>('checkout_channels') });
@@ -16,10 +16,10 @@ export function CheckoutChannelSettings() {
   const [changes, setChanges] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
   const rules = query.data ?? undefined;
-  function value(id: PayChannel) {
+  function value(id: PaymentVisibilityKey) {
     return changes[id] ?? { enabled: isPaymentVisible(id, rules), rate: String(rules?.[id]?.rate ?? 0) };
   }
-  function update(id: PayChannel, patch: Partial<ReturnType<typeof value>>) {
+  function update(id: PaymentVisibilityKey, patch: Partial<ReturnType<typeof value>>) {
     setChanges(current => ({ ...current, [id]: { ...value(id), ...patch } }));
   }
   async function save(event: React.FormEvent) {
