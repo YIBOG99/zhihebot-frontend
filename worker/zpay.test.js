@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID,validatePaidNotification,buildHostedCheckout } from './zpay.js';
+import { signingText,sign,verifySignature,parseNotification,amountToCents,checkMerchant,CHANNELS,PID,validatePaidNotification,buildCheckout } from './zpay.js';
 const md5=async data=>createHash('md5').update(data).digest();
 test('canonical ASCII sorting and raw values',()=>assert.equal(signingText({z:'你好 & x',a:'1',empty:'',sign:'skip',sign_type:'MD5',b:'0'}),'a=1&b=0&z=你好 & x'));
 test('signature generation and tampering',async()=>{
@@ -48,11 +48,11 @@ test('paid callback must match trusted order, amount, merchant, type and transac
 });
 
 test('hosted checkout signs fixed channel and amount without exposing key',async()=>{
- for(const channel of Object.keys(CHANNELS)){
- const r=await buildHostedCheckout({channel,orderNo:'202612070001',name:'AI会员订阅',amount:'12.34'},'fixture-secret',md5);
+ for(const channel of ['alipay1','alipay2']){
+ const r=await buildCheckout({channel,orderNo:'202612070001',name:'AI会员订阅',amount:'12.34'},'fixture-secret',null,md5);
  assert.equal(r.action,'https://zpayz.cn/submit.php');assert.equal(r.method,'POST');assert.equal(r.fields.cid,CHANNELS[channel].cid);assert.equal(r.fields.money,'12.34');assert.equal(await verifySignature(r.fields,'fixture-secret',md5),true);assert.equal(JSON.stringify(r).includes('fixture-secret'),false);
  }
- await assert.rejects(buildHostedCheckout({channel:'other',orderNo:'123',name:'商品',amount:'1.00'},'fixture-secret',md5));
+ await assert.rejects(buildCheckout({channel:'other',orderNo:'123',name:'商品',amount:'1.00'},'fixture-secret',null,md5));
 });
 
 test('hosted payment binds only database amounts and accepts authenticated callbacks and rejects unsigned evidence', async () => {
@@ -115,11 +115,12 @@ test('hosted payment binds only database amounts and accepts authenticated callb
  assert.deepEqual(writes.map(([path]) => path), ['rpc/zpay_record_verified_payment', 'rpc/zpay_fulfill_verified_checkout']);
 });
 
-test('standalone checkout uses dedicated callback and return URLs for all three CIDs', async () => {
- for (const [channel, config] of Object.entries(CHANNELS)) {
-  const signed = await buildHostedCheckout({
+test('standalone checkout uses dedicated callback and return URLs for Alipay', async () => {
+ for (const channel of ['alipay1','alipay2']) {
+  const config = CHANNELS[channel];
+  const signed = await buildCheckout({
    channel, orderNo: '90123456789012345678901234567890', name: '智核商城在线付款', amount: '12.34', quick: true,
-  }, 'fixture-secret', md5);
+  }, 'fixture-secret', null, md5);
   assert.equal(signed.fields.cid, config.cid);
   assert.equal(signed.fields.param, 'quick:' + channel);
   assert.equal(signed.fields.notify_url, 'https://zhihebot.shop/api/zpay/quick/notify');
@@ -166,4 +167,35 @@ test('purchase fingerprint is validated and stored as a server-keyed identifier'
  assert.equal(await purchaseDevice(request, 'fixture-key'), identifier);
  assert.notEqual(await purchaseDevice(request, 'other-key'), identifier);
  assert.equal(await purchaseDevice(new Request('https://example.com'), 'fixture-key'), null);
+});
+
+test('WeChat H5 uses signed multipart checkout and only the provider H5 link', async () => {
+ const request = new Request('https://zhihebot.shop/api/zpay/start', {
+  headers: {'CF-Connecting-IP': '192.0.2.1', 'User-Agent': 'iPhone Mobile Safari'},
+ });
+ const order = {channel:'wechat', orderNo:'ZH20261208ABCDEF', amount:'12.34', name:'测试商品'};
+ const key = 'fixture-secret';
+ const h5 = 'https://cashier.example/pay/h5/order';
+ for (const quick of [false, true]) {
+  const checkout = await buildCheckout({...order,quick}, key, request, md5, async (url, options) => {
+   assert.equal(String(url), 'https://zpayz.cn/mapi.php');
+   assert.equal(options.method, 'POST');
+   const params = Object.fromEntries(options.body);
+   assert.equal(params.type, 'wxpay');
+   assert.equal(params.cid, '27730');
+   assert.equal(params.money, order.amount);
+   assert.equal(params.out_trade_no, order.orderNo);
+   assert.equal(params.clientip, '192.0.2.1');
+   assert.equal(params.device, 'mobile');
+   assert.equal(params.param, quick ? 'quick:wechat' : 'wechat');
+   assert.equal(params.notify_url, 'https://zhihebot.shop/api/zpay/' + (quick ? 'quick/' : '') + 'notify');
+   assert.equal(await verifySignature(params,key,md5), true);
+   return Response.json({code:1, payurl:'https://cashier.example/mini', payurl2:h5});
+  });
+  assert.deepEqual(checkout, {method:'GET',action:h5,orderNo:order.orderNo});
+ }
+ for (const payurl2 of [undefined, 'weixin://launch', 'javascript:void(0)', 'http://cashier.example/h5']) {
+  await assert.rejects(buildCheckout(order, key, request, md5, async () =>
+   Response.json({code:1, payurl:'https://cashier.example/mini', payurl2})), /WECHAT_H5_UNAVAILABLE/);
+ }
 });

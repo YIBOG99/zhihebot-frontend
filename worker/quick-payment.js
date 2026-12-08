@@ -1,4 +1,4 @@
-import { CHANNELS, amountToCents, buildHostedCheckout, parseNotification, queryPayment, validatePaidNotification } from "./zpay.js";
+import { CHANNELS, amountToCents, buildCheckout, parseNotification, queryPayment, validatePaidNotification } from "./zpay.js";
 import { matchQuery } from "./zpay-runtime.js";
 
 const labels = { alipay1: "支付宝1", alipay2: "支付宝2", wechat: "微信支付" };
@@ -92,7 +92,16 @@ export async function quickPayment(request, key) {
   }
   const orderNo = "9" + Array.from(crypto.getRandomValues(new Uint32Array(31)), number => number % 10).join("");
   const amount = (cents / 100).toFixed(2);
-  const checkout = await buildHostedCheckout({ channel, orderNo, name: "智核商城在线付款", amount, quick: true }, key);
+  let checkout;
+  try {
+    checkout = await buildCheckout({ channel, orderNo, name: "智核商城在线付款", amount, quick: true }, key, request);
+  } catch (error) {
+    const message = error.message === "WECHAT_H5_UNAVAILABLE" ? "此微信通道暂未提供 H5 付款链接。" : "暂时无法打开支付页面，请稍后重试。";
+    return page("付款页面暂不可用", "<p>" + message + "</p>" + back, 503);
+  }
+  if (checkout.method === "GET") {
+    return new Response(null, {status: 303, headers: {...headers, Location: checkout.action}});
+  }
   const fields = Object.entries(checkout.fields).map(([name, value]) =>
     `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join("");
   return page("确认付款", `<p>${labels[channel]} · <strong>¥${amount}</strong></p>

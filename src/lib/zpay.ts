@@ -83,10 +83,12 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
     },
     body: JSON.stringify({ orderNo, channel: CHANNELS[channel as keyof typeof CHANNELS], passwordHash, expectedAmount }),
     cache: 'no-store',
-    signal: AbortSignal.timeout(18_000),
+    signal: AbortSignal.timeout(channel === 'wechat' ? 35_000 : 18_000),
   }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
+    if (checkout.error === 'WECHAT_H5_UNAVAILABLE') throw new Error('服务商暂未提供微信 H5 付款链接，请稍后重试或联系客服。');
+    if (checkout.error === 'WECHAT_CREATE_REJECTED') throw new Error('服务商未受理微信 H5 付款请求，请联系客服核实通道状态。');
     if (checkout.error === 'ACCESS_BLOCKED') throw new Error('当前设备或账号暂时无法购买，请联系客服。');
     if (checkout.error === 'DEVICE_REQUIRED') throw new Error('请刷新页面后重新发起付款。');
     if (checkout.error === 'QUOTE_CHANGED') throw new Error('该通道金额已更新，请刷新支付选项后重试。');
@@ -97,14 +99,22 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
         ? '订单已失效或无法使用此通道，请查单核实。'
         : '支付暂不可用，请稍后重试。');
   }
-  if (checkout.method !== 'POST' || checkout.action !== 'https://zpayz.cn/submit.php' ||
-      !checkout.fields || !/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(checkout.fields.out_trade_no)) {
+  const wechat = channel === 'wechat';
+  const providerOrder = wechat ? checkout.orderNo : checkout.fields?.out_trade_no;
+  const validDestination = wechat
+    ? checkout.method === 'GET' && typeof checkout.action === 'string' && /^https:\/\//i.test(checkout.action)
+    : checkout.method === 'POST' && checkout.action === 'https://zpayz.cn/submit.php';
+  if (!validDestination || typeof providerOrder !== 'string' || !/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(providerOrder)) {
     throw new Error('未能打开支付平台，请稍后重试。');
   }
   try {
-    sessionStorage.setItem('zpay:' + checkout.fields.out_trade_no, orderNo);
-    sessionStorage.setItem('zpay:attempt:' + orderNo, checkout.fields.out_trade_no);
-  } catch { /* The return page still works without browser storage. */ }
+    sessionStorage.setItem('zpay:' + providerOrder, orderNo);
+    sessionStorage.setItem('zpay:attempt:' + orderNo, providerOrder);
+  } catch { /* Order lookup also works without browser storage. */ }
+  if (wechat) {
+    window.location.assign(checkout.action);
+    return;
+  }
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = checkout.action;

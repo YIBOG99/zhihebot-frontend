@@ -330,6 +330,7 @@ export default {
     return checkout?.action?json(checkout):json({error:checkout?.error??"ORDER_UNAVAILABLE"},409);
    }catch(error){
     if(error instanceof SyntaxError || error instanceof RangeError)return json({error:"INVALID_REQUEST"},400);
+    if (["WECHAT_H5_UNAVAILABLE","WECHAT_CREATE_REJECTED"].includes(error.message)) return json({error:error.message},502);
     console.warn("ZPAY request could not complete",path);
     return json({error:"PAYMENT_TEMPORARILY_UNAVAILABLE"},503);
    }

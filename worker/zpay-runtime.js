@@ -1,4 +1,4 @@
-import { CHANNELS, PID, amountToCents, buildHostedCheckout, parseNotification, queryPayment, queryPaymentByTrade, validatePaidNotification, verifySignature } from "./zpay.js";
+import { CHANNELS, PID, amountToCents, buildCheckout, parseNotification, queryPayment, queryPaymentByTrade, validatePaidNotification, verifySignature } from "./zpay.js";
 
 export function ready(env) {
   return Boolean(env.ZPAY_KEY?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim());
@@ -96,12 +96,12 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
         _lookup_hash: !pilot && typeof passwordHash === "string" && /^[a-f0-9]{64}$/.test(passwordHash) ? passwordHash : null,
       });
       if (!result?.provider_order_no) return result ?? null;
-      return buildHostedCheckout({
+      return buildCheckout({
         channel: result.channel,
         orderNo: result.provider_order_no,
         amount: String(result.amount),
         name: Array.from(result.name).slice(0, 81).join("") + " " + orderNo,
-      }, key, digest);
+      }, key, request, digest);
     },
 
     async notify(url, key) {

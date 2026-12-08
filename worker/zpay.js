@@ -71,16 +71,6 @@ export async function checkMerchant(key,fetcher=fetch) {
   return String(data.code)==="1" && /^\d+(\.\d{1,2})?$/.test(String(data.balance)) ? {ok:true} : {ok:false,reason:"GATEWAY_REJECTED"};
  } catch(e) {const reason=String(e?.message||"");return {ok:false,reason:/^GATEWAY_(TIMEOUT|NETWORK_ERROR|REDIRECT|INVALID_RESPONSE|HTML_RESPONSE|EMPTY_RESPONSE|HTTP_[1-5][0-9]{2})$/.test(reason)?reason:"GATEWAY_UNREACHABLE"};}
 }
-export async function createPayment({channel,orderNo,name,amount,clientip,device="pc"},key,fetcher=fetch) {
- if(!Object.hasOwn(CHANNELS,channel)||typeof orderNo!=="string"||!/^[A-Za-z0-9]{1,32}$/.test(orderNo)||typeof name!=="string"||!name.trim()||Array.from(name).length>100||!clientip) throw new Error("INVALID_PAYMENT_REQUEST");
- const cents=amountToCents(amount);
- const params={pid:PID,...CHANNELS[channel],out_trade_no:orderNo,notify_url:"https://zhihebot.shop/api/zpay/notify",name,money:(cents/100).toFixed(2),clientip,device};
- params.sign=await sign(params,key);params.sign_type="MD5";
- const form=new FormData();for(const [k,v] of Object.entries(params))form.set(k,v);
- const result=await requestJson(new URL("/mapi.php",GATEWAY),{method:"POST",body:form},fetcher);
- if(String(result.code)!=="1"||!result.trade_no) throw new Error("GATEWAY_CREATE_REJECTED");
- return result;
-}
 export async function queryPayment(orderNo,key,fetcher=fetch) {
  if(typeof orderNo!=="string"||!/^[A-Za-z0-9]{1,32}$/.test(orderNo)||!key)throw new Error("INVALID_QUERY");
  const url=new URL("/api.php",GATEWAY);
@@ -108,8 +98,8 @@ export async function validatePaidNotification(fields,attempt,key,digest) {
  }catch{return false;}
 }
 
-// Official hosted checkout (submit.php). Only pass server-owned order data.
-export async function buildHostedCheckout({channel,orderNo,name,amount,quick=false},key,digest) {
+// Alipay uses the hosted form. WeChat requires the H5-specific API result.
+export async function buildCheckout({channel,orderNo,name,amount,quick=false},key,request,digest,fetcher=fetch) {
  if(!Object.hasOwn(CHANNELS,channel)||typeof orderNo!=="string"||!/^(?:[0-9]{1,32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(orderNo)||typeof name!=="string"||!name.trim()||Array.from(name).length>100)throw new Error("INVALID_PAYMENT_REQUEST");
  const cents=amountToCents(amount);
  const params={pid:PID,...CHANNELS[channel],out_trade_no:orderNo,name,param:channel,money:(cents/100).toFixed(2),notify_url:"https://zhihebot.shop/api/zpay/notify",return_url:"https://zhihebot.shop/pay/zpay-return"};
@@ -117,6 +107,23 @@ export async function buildHostedCheckout({channel,orderNo,name,amount,quick=fal
   params.param="quick:"+channel;
   params.notify_url="https://zhihebot.shop/api/zpay/quick/notify";
   params.return_url="https://zhihebot.shop/pay/quick/return";
+ }
+ if (channel === "wechat") {
+  const clientIp = request.headers.get("CF-Connecting-IP");
+  if (!clientIp) throw new Error("WECHAT_CLIENT_IP_MISSING");
+  params.clientip = clientIp;
+  const ua = request.headers.get("User-Agent") ?? "";
+  params.device = /MicroMessenger/i.test(ua) ? "wechat" : /Android|iPhone|iPad|Mobile/i.test(ua) ? "mobile" : "pc";
+  delete params.return_url; // mapi.php documents asynchronous notification only.
+  params.sign = await sign(params, key, digest);
+  params.sign_type = "MD5";
+  const form = new FormData();
+  for (const [name, value] of Object.entries(params)) form.set(name, value);
+  const result = await requestJson(new URL("/mapi.php", GATEWAY), {method: "POST", body: form}, fetcher);
+  if (String(result.code) !== "1") throw new Error("WECHAT_CREATE_REJECTED");
+  const url = typeof result.payurl2 === "string" && URL.canParse(result.payurl2) ? new URL(result.payurl2) : null;
+  if (!url || url.protocol !== "https:" || url.username || url.password) throw new Error("WECHAT_H5_UNAVAILABLE");
+  return {method: "GET", action: url.href, orderNo};
  }
  params.sign=await sign(params,key,digest);params.sign_type="MD5";
  return {action:GATEWAY+"/submit.php",method:"POST",fields:params};
