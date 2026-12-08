@@ -19,7 +19,7 @@ const hex = value => String(value ?? "").toLowerCase().replace(/^0x/,"");
 export const txHash = /^[a-f0-9]{64}$/;
 
 async function chainJson(readJson,url,body) {
-  const result=await readJson(url,body===undefined ? {timeout:8500} :
+  const result=await readJson(url,body===undefined ? {timeout:8500,cache:"no-store"} :
     {timeout:8500,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   if(!result.ok || result.data?.error)throw new Error("CHAIN_UNAVAILABLE");
   return result.data;
@@ -63,20 +63,17 @@ export async function verifyUsdtTransfer(readJson,quote,txid) {
   return new Date(mined).toISOString();
 }
 
-let rateCache;
 export async function usdtRate(env,readJson) {
   if(env.USDT_CNY_RATE){
     const fixed=Number(env.USDT_CNY_RATE);
     if(Number.isFinite(fixed) && fixed>=1 && fixed<=20)return fixed;
     throw new Error("RATE_INVALID");
   }
-  if(rateCache?.expires>Date.now())return rateCache.rate;
   const data=await chainJson(readJson,frankfurter);
   const rate=Number(data?.rates?.CNY);
   const timestamp=Date.parse(data?.date);
   if(!Number.isFinite(rate) || rate<1 || rate>20 || !Number.isFinite(timestamp) ||
     Math.abs(Date.now()-timestamp)>5*86400000)throw new Error("RATE_UNAVAILABLE");
-  rateCache={rate,expires:Date.now()+3600000};
   return rate;
 }
 

@@ -41,5 +41,5 @@ export function orderCloseReasonLabel(reason?: string | null): string {
 }
 
 export function customerCanCancel(order: PaymentState & { payment_method?: string | null }) {
-  return order.status === 'pending_payment' && !isPaymentConfirmed(order) && !order.payment_method;
+  return isAwaitingPayment(order);
 }

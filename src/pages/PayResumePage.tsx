@@ -103,9 +103,9 @@ export function PayResumePage() {
                     finally { setBusy(false); setBalanceArmed(false); }
                   }}>{balanceArmed ? '确认余额支付' : '使用钱包余额'}</button>
                 )}
-                {usdtEnabled && (pending || order.close_reason === 'timeout_auto') && !order.is_recharge && (order.payment_method === 'usdt' ||
+                {usdtEnabled && (pending || ['timeout_auto','customer_cancel'].includes(order.close_reason ?? '')) && !order.is_recharge && (order.payment_method === 'usdt' ||
                   (!timedOut && isPaymentVisible('usdt', rules) && !order.payment_method && product?.payment_methods?.includes('usdt'))) && (
-                  <UsdtPayment order={order.id} canCreate={!timedOut && order.payment_method !== 'usdt'}
+                  <UsdtPayment order={order.id} orderClosed={order.status === 'closed'} canCreate={!timedOut && order.payment_method !== 'usdt'}
                     onVerified={() => void orderQuery.refetch()} />
                 )}
                 {canPay && channels.map((channel) => (
@@ -119,7 +119,7 @@ export function PayResumePage() {
                       finally { setBusy(false); void orderQuery.refetch(); void refreshSettings(); }
                     }}>{busy ? '正在打开…' : attempt ? `继续${channel.label}（尚未付款）` : channel.label}<span className="block text-xs text-muted-foreground">手续费 ¥{fee(channel.id as CheckoutChannel).toFixed(2)} · 应付 ¥{payable(channel.id as CheckoutChannel).toFixed(2)}</span></button>
                 ))}
-                {pending && !attempt && customerCanCancel(order) && <button type="button" disabled={busy}
+                {pending && customerCanCancel(order) && <button type="button" disabled={busy}
                   className="rounded-lg border border-border px-4 py-2"
                   onClick={async () => {
                     if (!cancelArmed) { setCancelArmed(true); return; }

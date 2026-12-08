@@ -35,7 +35,7 @@ interface Props { orders: OrderRow[]; loading: boolean; err: string | null; onCh
 function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: (orderId: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
-  const bound = Boolean(lockedZpayChannel(order.payment_method) || order.payment_ref);
+  const bound = Boolean(lockedZpayChannel(order.payment_method) || order.payment_method === 'usdt' || order.payment_ref);
 
   async function handleCancel() {
     if (busy) return;
@@ -67,8 +67,9 @@ function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: 
       {customerCanCancel(order) && <button type="button" onClick={() => void handleCancel()} disabled={busy}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-danger/40 hover:text-danger disabled:opacity-60"
       >
-        <X size={13} /> {busy ? '取消中…' : armed ? '确认取消' : '取消订单'}
+        <X size={13} /> {busy ? '关闭中…' : armed ? '确认关闭订单' : '关闭订单'}
       </button>}
+      {armed && bound && <p className="w-full text-xs text-warning">如果已经转账，请先查询到账，避免重复付款。</p>}
     </div>
   );
 }
@@ -78,7 +79,7 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
   // RPC 成功后立即在界面反映关闭状态，不要求用户手动刷新个人中心。
   const [locallyClosed, setLocallyClosed] = useState<Record<string, boolean>>({});
 
-  const displayOrders = orders.map((o) => locallyClosed[o.id] ? { ...o, status: 'closed', close_reason: 'customer_cancel' } as OrderRow : o);
+  const displayOrders = orders.map((o) => locallyClosed[o.id] && isAwaitingPayment(o) ? { ...o, status: 'closed', close_reason: 'customer_cancel' } as OrderRow : o);
   const list = displayOrders.filter((o) =>
     filter === 'all' ? true
       : filter === 'pending' ? isAwaitingPayment(o)

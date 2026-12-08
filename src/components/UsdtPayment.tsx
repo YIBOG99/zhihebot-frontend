@@ -28,8 +28,8 @@ export function useUsdtEnabled() {
   return useUsdtConfig().data?.enabled === true;
 }
 
-export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified }: {
-  order: string; passwordHash?: string | null; canCreate?: boolean; onVerified?: () => void;
+export function UsdtPayment({ order, passwordHash, canCreate = true, orderClosed = false, onVerified }: {
+  order: string; passwordHash?: string | null; canCreate?: boolean; orderClosed?: boolean; onVerified?: () => void;
 }) {
   const rules = useSiteSettings().data?.checkout_channels;
   const networks = canCreate ? usdtNetworkIds.filter(network => isUsdtNetworkVisible(network, rules)) : usdtNetworkIds;
@@ -48,6 +48,7 @@ export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified 
   }, [recipient]);
   const amount = quote ? (quote.amount_units / 1_000_000).toFixed(6) : '';
   const expired = quote ? Date.parse(quote.expires_at) <= Date.now() : false;
+  const stopped = orderClosed || expired;
 
   async function check(network: UsdtNetwork, hash?: string) {
     if (busy) return;
@@ -87,14 +88,18 @@ export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified 
         disabled={busy} onClick={() => void check(network)}>{canCreate ? usdtNetworkNames[network] : `查看 ${usdtNetworkNames[network]} 报价`}</button>)}
       {networks.length === 0 && <p className="text-sm text-muted-foreground">当前没有开放的 USDT 网络。</p>}
     </div> : quote.verified_at ? <p className="text-sm text-success" role="status">链上到账已确认，可在订单详情查看交付进度。</p> : <>
-      <p className="text-sm">{usdtNetworkNames[quote.network]} · <strong>{amount} USDT</strong> <button type="button" className="text-primary" onClick={() => void copy(amount)}>复制金额</button></p>
-      {qr && !expired && <img src={qr} width={188} height={188} className="rounded-lg" alt={usdtNetworkNames[quote.network] + ' USDT 收款地址二维码'} />}
+      <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-4">
+        <p className="text-sm text-muted-foreground">{stopped ? '原应付金额' : '应付金额'} · {usdtNetworkNames[quote.network]}</p>
+        <p className="break-all text-3xl font-bold tabular-nums text-foreground sm:text-4xl">{amount} <span className="text-xl">USDT</span></p>
+        {!stopped && <button type="button" className="text-sm text-primary" onClick={() => void copy(amount)}>复制金额</button>}
+      </div>
+      {qr && !stopped && <img src={qr} width={188} height={188} className="rounded-lg" alt={usdtNetworkNames[quote.network] + ' USDT 收款地址二维码'} />}
       <div className="space-y-1 text-sm"><span className="text-muted-foreground">收款地址</span>
         <p className="select-all break-all font-mono">{quote.recipient}</p>
-        <button type="button" className="text-primary" onClick={() => void copy(quote.recipient)}>复制地址</button>
+        {!stopped && <button type="button" className="text-primary" onClick={() => void copy(quote.recipient)}>复制地址</button>}
       </div>
       <p className="text-xs text-muted-foreground">报价汇率 ¥{quote.cny_rate}/USDT · 截止 {new Date(quote.expires_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}（北京时间）</p>
-      <p className="text-xs text-warning">{expired ? '报价已过期，请勿再转账。已转账可提交交易哈希查询。' : '仅转此网络的 USDT，实收金额须与报价完全一致。交易所手续费需另计。系统会自动核账，无需重复付款。'}</p>
+      <p className="text-xs text-warning">{orderClosed ? '订单已关闭，请勿再转账。已转账可提交交易哈希查询。' : expired ? '报价已过期，请勿再转账。已转账可提交交易哈希查询。' : '仅转此网络的 USDT，实收金额须与报价完全一致。交易所手续费需另计。系统会自动核账，无需重复付款。'}</p>
       <div className="flex flex-wrap gap-2">
         <input aria-label="交易哈希" placeholder="交易哈希（可选）" value={txid} maxLength={66} onChange={e => setTxid(e.target.value)}
           className="min-w-0 flex-1 rounded-lg border border-border bg-input px-3 py-2 text-sm" />
