@@ -58,6 +58,19 @@ export function HomePage() {
     return (!zone || p.category_slug === zone) && [name, p.title, p.subtitle].some(value => value?.toLocaleLowerCase().includes(term));
   });
 
+  const pinned = allProducts.filter(p => p.title.trim() === '补差价链接');
+  const groups = new Map(categories.map(c => [c.slug, { name: c.name, items: [] as typeof products }]));
+  for (const product of allProducts) {
+    if (pinned.includes(product)) continue;
+    const slug = product.category_slug ?? '';
+    const group = groups.get(slug) ?? { name: slug || '未分类', items: [] };
+    group.items.push(product);
+    groups.set(slug, group);
+  }
+  for (const group of groups.values()) {
+    group.items.sort((a, b) => Number(a.price) - Number(b.price) || a.id.localeCompare(b.id));
+  }
+
   return (
     <main className="quantum-home min-h-screen bg-background">
       <section className="quantum-hero relative overflow-hidden border-b border-border">
@@ -142,7 +155,19 @@ export function HomePage() {
         </div>
         {!loadingProducts && (search || zone) && <p className="mb-4 text-sm text-muted-foreground" role="status">找到 {allProducts.length} 件商品 · <button className="text-primary" onClick={() => { setSearch(''); setZone(''); }}>清除筛选</button></p>}
         {!loadingProducts && allProducts.length === 0 && <p className="catalog-empty">{term || zone ? '没有找到匹配的商品，请尝试其他关键词或专区。' : '暂无在售商品。'}</p>}
-        {loadingProducts ? <ProductSkeleton /> : <div className="catalog-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} metrics={metrics} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="space-y-8">
+          {pinned.length > 0 && <div className="catalog-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pinned.map(p => <ProductCard key={p.id} product={p} metrics={metrics} />)}
+          </div>}
+          {Array.from(groups, ([slug, group]) => group.items.length > 0 && (
+            <section key={slug} aria-label={group.name}>
+              <h3 className="mb-3 border-b border-border pb-2 text-lg font-bold text-foreground">{group.name}</h3>
+              <div className="catalog-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {group.items.map(p => <ProductCard key={p.id} product={p} metrics={metrics} />)}
+              </div>
+            </section>
+          ))}
+        </div>}
       </section>
 
       <section className="border-t border-border bg-surface">
