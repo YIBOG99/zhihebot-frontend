@@ -262,7 +262,6 @@ export function RechargePanel({ principal, onClose }: {
                             <Icon size={15} className={TONE_TEXT[c.tone]} /> {c.label}
                             <span className={`text-[11px] font-semibold ${c.hasFee ? 'text-warning' : 'text-success'}`}>{feeSuffixOf(c.id, feeRate)}</span>
                           </span>
-                          <span className="text-[11px] leading-relaxed text-muted-foreground">{c.desc}</span>
                           {c.hasFee && (
                             <span className="text-[11px] text-muted-foreground">本单需支付 ¥{(principal + f).toFixed(2)}（含手续费 ¥{f.toFixed(2)}）</span>
                           )}

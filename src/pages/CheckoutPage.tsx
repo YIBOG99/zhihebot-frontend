@@ -1,3 +1,4 @@
+import { QuantityInput } from '@/components/QuantityInput';
 import { WechatBackupPayment } from '@/components/WechatBackupPayment';
 import { openWechatBackup, type WechatBackupQuote } from '@/lib/customer-operation';
 import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
@@ -473,7 +474,6 @@ export function CheckoutPage() {
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{recLabel}</span>
                       )}
                     </span>
-                    <span className="text-xs leading-relaxed text-muted-foreground">{c.desc}</span>
                     {c.id !== 'usdt' && <span className="text-xs text-muted-foreground">手续费 ¥{feeAmt.toFixed(2)} · 应付 ¥{(result.amount + feeAmt).toFixed(2)}</span>}
                     {c.id === 'balance' && (
                       <span className={`text-[11px] font-semibold ${balanceAvailable < balanceDue ? 'text-warning' : 'text-success'}`}>
@@ -623,8 +623,8 @@ export function CheckoutPage() {
             <div className="flex items-center gap-3">
               <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))}
                 className="h-9 w-9 rounded-lg border border-border text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors">−</button>
-              <span className="w-12 text-center text-lg font-bold text-foreground">{quantity}</span>
-              <button type="button" onClick={() => setQuantity(Math.min(10, quantity + 1))}
+              <QuantityInput value={quantity} onChange={setQuantity} />
+              <button type="button" onClick={() => setQuantity(Math.min(2147483647, quantity + 1))}
                 className="h-9 w-9 rounded-lg border border-border text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors">+</button>
             </div>
           </div>

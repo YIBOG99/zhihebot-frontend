@@ -1,3 +1,4 @@
+import { QuantityInput } from '@/components/QuantityInput';
 import { useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
 import { Link, useParams } from '@tanstack/react-router';
@@ -113,8 +114,8 @@ export function ProductDetailPage() {
               <span className="text-sm font-medium">购买数量</span>
               <div className="product-stepper" role="group" aria-label="购买数量">
                 <button type="button" aria-label="减少数量" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
-                <output aria-live="polite">{quantity}</output>
-                <button type="button" aria-label="增加数量" disabled={quantity >= 10} onClick={() => setQuantity(quantity + 1)}>+</button>
+                <QuantityInput value={quantity} onChange={setQuantity} />
+                <button type="button" aria-label="增加数量" disabled={quantity >= 2147483647} onClick={() => setQuantity(quantity + 1)}>+</button>
               </div>
             </div>
             <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-border pt-4 text-sm">
