@@ -61,7 +61,7 @@ export function FaqPage() {
 
         <div className="mt-4 rounded-xl border border-border bg-surface p-5 text-center">
           <p className="text-sm text-muted-foreground">没找到答案？</p>
-          <p className="mt-1 text-sm text-foreground">微信 <span className="font-mono text-primary">zhihe-service</span> · QQ <span className="font-mono text-primary">88001234</span></p>
+          <a href="#store-support" className="mt-1 inline-flex min-h-11 items-center font-semibold text-primary hover:underline">联系客服</a>
         </div>
       </div>
     </div>

@@ -100,15 +100,15 @@ export function SiteFooter() {
             </details>
           ))}
         </nav>
-        <div id="store-support" className="experience-panel mt-8 scroll-mt-24">
-          <h2 className="text-sm font-semibold">联系智核商店</h2>
+        <section id="store-support" tabIndex={-1} aria-labelledby="store-support-title" className="experience-panel mt-8 scroll-mt-24">
+          <h2 id="store-support-title" className="text-sm font-semibold">联系智核商店</h2>
           <p className="mt-2 text-xs text-muted-foreground">订单问题请准备商城订单号与问题描述。</p>
           {contacts.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-2">
               {contacts.map((link) => <button type="button" className="spec-chip" key={link.label} onClick={() => contact(link)}>{link.label}</button>)}
             </div>
           ) : <Link to="/orders/lookup" className={linkClass}>先查看订单状态</Link>}
-        </div>
+        </section>
         <p className="mt-7 text-xs text-muted-foreground">© 2026 智核商店</p>
       </div>
       {qrLink && <ChannelQrOverlay link={qrLink} onClose={() => setQrLink(null)} />}
