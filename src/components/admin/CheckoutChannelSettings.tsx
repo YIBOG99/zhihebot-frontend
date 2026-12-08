@@ -37,7 +37,7 @@ export function CheckoutChannelSettings() {
   }
   return (
     <form onSubmit={(event) => void save(event)} className="space-y-4 rounded-xl border border-border bg-card p-5">
-      <h2 className="font-semibold">支付通道与手续费</h2>
+      <h2 className="font-semibold">ZPAY 通道与手续费</h2>
       <p className="text-sm text-muted-foreground">全站隐藏优先于商品设置。费率按商品金额计算，四舍五入到分。</p>
       {!draft ? <button type="button" onClick={() => void query.refetch()} className="text-sm text-primary">加载通道设置</button> :
         <>

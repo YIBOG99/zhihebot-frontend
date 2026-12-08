@@ -46,3 +46,18 @@ test("Polygon refuses receipts above the finalized block",async()=>{
   };
   assert.equal(await verifyUsdtTransfer(response,quote,txid),null);
 });
+
+test("USDT diagnostics report configured addresses and independent provider failures", async () => {
+  const { usdtConfiguration, checkUsdtSources } = await import("./usdt.js");
+  assert.equal(usdtConfiguration({ USDT_ENABLED: "true" }).enabled,false);
+  const env={USDT_ENABLED:"true",SUPABASE_SERVICE_ROLE_KEY:"fixture",USDT_CNY_RATE:"7"};
+  assert.deepEqual(usdtConfiguration(env), {
+    enabled:true,rateMode:"fixed",
+    networks:{polygon:usdtNetworks.polygon.recipient,tron:usdtNetworks.tron.recipient},
+  });
+  const outcome=await checkUsdtSources(env,async url=>{
+    if(url.includes("trongrid"))throw new Error("fixture outage");
+    return {ok:true,data:{result:{number:"0x2a"}}};
+  });
+  assert.deepEqual(outcome,{polygon:true,tron:false,rate:7});
+});

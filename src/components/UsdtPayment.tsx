@@ -5,19 +5,28 @@ import { purchaseDevice } from '@/lib/device-fingerprint';
 import { supabase } from '@/supabase/client';
 import { CHANNEL_CARD_BASE } from '@/lib/pay-channels';
 
-type Network = 'polygon' | 'tron';
-const chains = { polygon: 'Polygon', tron: 'TRON（TRC20）' };
-type Quote = { network: Network; recipient: string; amount_units: number; cny_rate: number; expires_at: string; verified_at: string | null };
+export type UsdtNetwork = 'polygon' | 'tron';
+export const usdtNetworkNames = { polygon: 'Polygon', tron: 'TRON（TRC20）' };
+type Quote = { network: UsdtNetwork; recipient: string; amount_units: number; cny_rate: number; expires_at: string; verified_at: string | null };
 
-export function useUsdtEnabled() {
+type UsdtConfig = { enabled: boolean; rateMode?: 'fixed' | 'reference'; networks?: Record<UsdtNetwork, string> };
+
+export function useUsdtConfig() {
   return useQuery({
-    queryKey: ['usdt-availability'],
-    queryFn: async () => {
-      const response = await fetch('/api/zpay/usdt/config');
-      return response.ok && (await response.json()).enabled === true;
+    queryKey: ['usdt-config'],
+    queryFn: async ({ signal }): Promise<UsdtConfig> => {
+      const response = await fetch('/api/zpay/usdt/config', { signal });
+      if (!response.ok) throw new Error('读取 USDT 状态失败');
+      const config: UsdtConfig = await response.json();
+      if (typeof config.enabled !== 'boolean') throw new Error('USDT 状态响应无效');
+      return config;
     },
     staleTime: 60_000,
-  }).data === true;
+  });
+}
+
+export function useUsdtEnabled() {
+  return useUsdtConfig().data?.enabled === true;
 }
 
 export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified }: {
@@ -39,7 +48,7 @@ export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified 
   const amount = quote ? (quote.amount_units / 1_000_000).toFixed(6) : '';
   const expired = quote ? Date.parse(quote.expires_at) <= Date.now() : false;
 
-  async function check(network: Network, hash?: string) {
+  async function check(network: UsdtNetwork, hash?: string) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -73,11 +82,11 @@ export function UsdtPayment({ order, passwordHash, canCreate = true, onVerified 
   return <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="USDT 链上支付">
     <h3 className="font-semibold">USDT 链上支付</h3>
     {!quote ? <div className="flex flex-wrap gap-2">
-      {Object.entries(chains).map(([network,label]) => <button key={network} type="button" className={CHANNEL_CARD_BASE}
-        disabled={busy} onClick={() => void check(network as Network)}>{canCreate ? label : `查看 ${label} 报价`}</button>)}
+      {Object.entries(usdtNetworkNames).map(([network,label]) => <button key={network} type="button" className={CHANNEL_CARD_BASE}
+        disabled={busy} onClick={() => void check(network as UsdtNetwork)}>{canCreate ? label : `查看 ${label} 报价`}</button>)}
     </div> : quote.verified_at ? <p className="text-sm text-success" role="status">链上到账已确认，可在订单详情查看交付进度。</p> : <>
-      <p className="text-sm">{chains[quote.network]} · <strong>{amount} USDT</strong> <button type="button" className="text-primary" onClick={() => void copy(amount)}>复制金额</button></p>
-      {qr && !expired && <img src={qr} width={188} height={188} className="rounded-lg" alt={chains[quote.network] + ' USDT 收款地址二维码'} />}
+      <p className="text-sm">{usdtNetworkNames[quote.network]} · <strong>{amount} USDT</strong> <button type="button" className="text-primary" onClick={() => void copy(amount)}>复制金额</button></p>
+      {qr && !expired && <img src={qr} width={188} height={188} className="rounded-lg" alt={usdtNetworkNames[quote.network] + ' USDT 收款地址二维码'} />}
       <div className="space-y-1 text-sm"><span className="text-muted-foreground">收款地址</span>
         <p className="select-all break-all font-mono">{quote.recipient}</p>
         <button type="button" className="text-primary" onClick={() => void copy(quote.recipient)}>复制地址</button>

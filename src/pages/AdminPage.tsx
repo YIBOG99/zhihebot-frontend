@@ -1,3 +1,4 @@
+import { UsdtSettingsCard } from '@/components/admin/UsdtSettingsCard';
 import { productCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
@@ -34,9 +35,9 @@ import { PAYMENT_LABEL } from '@/lib/pay-channels';
 
 const TABS = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
+  { id: 'orders', label: '订单管理', icon: ShoppingCart },
   { id: 'customers', label: '客户关系', icon: Users },
   { id: 'reconciliation', label: '资金巡账', icon: Landmark },
-  { id: 'orders', label: '订单管理', icon: ShoppingCart },
   { id: 'delivery-mail', label: '邮件发货', icon: Mail },
   { id: 'sku', label: 'SKU 优化', icon: Package },
   { id: 'products', label: '商品管理', icon: Package },
@@ -1111,7 +1112,7 @@ function CardsTab() {
 
 /* ── Payments ── */
 function PaymentsTab() {
-  return <div className="space-y-4"><CheckoutChannelSettings /><ZpayDiagnosticCard /></div>;
+  return <div className="space-y-4"><CheckoutChannelSettings /><UsdtSettingsCard /><ZpayDiagnosticCard /></div>;
 }
 
 /* ── Settings ── */

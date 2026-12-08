@@ -120,3 +120,24 @@ export async function sweepUsdt(db,readJson,onPayment) {
     }catch{console.warn("USDT reconciliation deferred",network);}
   }
 }
+
+export function usdtConfiguration(env) {
+  return {
+    enabled: env.USDT_ENABLED === "true" && Boolean(env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+    rateMode: env.USDT_CNY_RATE ? "fixed" : "reference",
+    networks: Object.fromEntries(Object.entries(usdtNetworks).map(([id, network]) => [id, network.recipient])),
+  };
+}
+
+export async function checkUsdtSources(env, readJson) {
+  const [polygonBlock, tronBlock, rate] = await Promise.allSettled([
+    rpc(readJson, "eth_getBlockByNumber", ["finalized", false]),
+    chainJson(readJson, tron + "/walletsolidity/getnowblock", {}),
+    usdtRate(env, readJson),
+  ]);
+  return {
+    polygon: polygonBlock.status === "fulfilled" && /^0x[0-9a-f]+$/i.test(polygonBlock.value?.number ?? ""),
+    tron: tronBlock.status === "fulfilled" && Number.isSafeInteger(tronBlock.value?.block_header?.raw_data?.number),
+    rate: rate.status === "fulfilled" ? rate.value : null,
+  };
+}

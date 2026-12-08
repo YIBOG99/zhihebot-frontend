@@ -1,4 +1,4 @@
-import { recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
+import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
@@ -176,7 +176,7 @@ async function createOrder(request,env,ctx) {
 async function handleUsdt(request,env,ctx) {
  if(request.method!=="POST" || request.headers.get("Origin")!==new URL(request.url).origin)
    return json({message:"请求方式或来源无效"},403);
- if(env.USDT_ENABLED!=="true" || !env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+ if(!usdtConfiguration(env).enabled)
    return json({message:"USDT 支付暂不可用"},503);
  try{
   const {order,passwordHash,network,txid,readOnly}=await readBody(request,1600)??{};
@@ -212,7 +212,7 @@ export default {
  async scheduled(_event,env) {
   const db=database(env);
   const jobs=[];
-  if(env.USDT_ENABLED==="true" && env.SUPABASE_SERVICE_ROLE_KEY?.trim())
+  if(usdtConfiguration(env).enabled)
    jobs.push(sweepUsdt(db,readJson,order=>pushWecomOrders(db,order)));
   if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
   if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(pushWecomOrders(db));
@@ -229,7 +229,7 @@ export default {
   const operation=/^\/api\/zpay\/customer\/(lookup|recharge|balance|orders)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
   if(path==="/api/zpay/usdt/config")return request.method==="GET"
-   ? json({enabled:env.USDT_ENABLED==="true" && Boolean(env.SUPABASE_SERVICE_ROLE_KEY?.trim())})
+   ? json(usdtConfiguration(env))
    : json({message:"请求方式无效"},405,{Allow:"GET"});
   if(path==="/api/zpay/usdt/order")return handleUsdt(request,env,ctx);
   if(path==="/api/zpay/order")return createOrder(request,env,ctx);
@@ -242,7 +242,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"manual-reconciliation-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"admin-usdt-status-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -257,6 +257,12 @@ export default {
    const pilot=ready(env)&&env.ZPAY_PILOT==="true"&&
     request.headers.has("Authorization")&&await isAdmin(request)==="OK";
    return json({enabled:active(env)||pilot,channels:CHANNELS});
+  }
+  if(path==="/api/zpay/admin/usdt/check"){
+   if(request.method!=="POST")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"POST"});
+   if(request.headers.get("Origin")!==new URL(request.url).origin || await isAdmin(request)!=="OK")
+    return json({error:"ROLE_DENIED"},403);
+   return json(await checkUsdtSources(env,readJson));
   }
   if(path==="/api/zpay/admin/reconcile"){
    if(request.method!=="POST")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"POST"});
