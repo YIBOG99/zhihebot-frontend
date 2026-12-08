@@ -1313,3 +1313,62 @@ body {
   }
   .storefront-shell :is(.home-primary-btn, .home-secondary-btn, .category-chip):active { transform: none; }
 }
+
+/* Storefront atmosphere and shared surface hierarchy */
+:is(.storefront-shell, .admin-glass) {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --glass-edge: rgba(199, 208, 255, .24);
+  --glass-highlight: inset 0 1px 0 #eff3ff30, inset 1px 0 0 #c8dfff12;
+  --glass-surface: radial-gradient(ellipse at 0 0, #6488b721, transparent 65%),
+    linear-gradient(130deg, #20263ce8, #161728ee 60%, #27203be6);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.storefront-shell .quantum-hero { background: #080914; }
+.horizon-art {
+  position: absolute; inset: 0 0 auto auto; width: min(69%, 1120px); height: 100%;
+  pointer-events: none; object-fit: cover; object-position: center;
+  mask-image: linear-gradient(90deg, transparent, black 30%);
+}
+.storefront-shell .quantum-hero .home-stat {
+  background: linear-gradient(120deg,#28324ad9,#19192dd9);
+  border: 1px solid var(--glass-edge); box-shadow: var(--glass-highlight);
+  border-radius: 1.15rem; padding: clamp(.75rem,2vw,1.3rem);
+}
+.home-stat dd { font-weight: 700; font-size: clamp(1.12rem,2.2vw,1.85rem); letter-spacing: -.035em; }
+.storefront-shell .store-header {
+  background: linear-gradient(115deg, #121226e8, #161a30dd);
+  box-shadow: inset 0 -1px 0 #c2d6ff26;
+}
+.store-mobile-menu { max-height: calc(100dvh - 78px); overflow-y: auto; overscroll-behavior: contain; }
+:is(.nav-pill,.mobile-nav-pill)[aria-current="page"] { color: #dbdaff; box-shadow: inset 0 -2px 0 #b6a6ff; }
+.storefront-shell .product-card { border-radius: 1.2rem; backdrop-filter: none; }
+.storefront-shell .product-card h3 { font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+:is(.admin-glass,.storefront-shell) h2 { text-wrap: balance; }
+.admin-glass :is(article,section,div).bg-card,
+.storefront-shell .experience-surface { background-image: var(--glass-surface); box-shadow: var(--glass-highlight); }
+#catalog { scroll-margin-top: 6rem; }
+.catalog-controls { display: flex; gap: .65rem; margin-bottom: 1rem; }
+.catalog-controls :is(input,select) {
+  min-width: 0; min-height: 46px; border-radius: .9rem; color: var(--foreground);
+  padding: .6rem .85rem; border: 1px solid var(--glass-edge); background: #181c30; color-scheme: dark;
+}
+.catalog-controls input { flex: 1; }
+.catalog-controls select { max-width: 42%; }
+@media(max-width:1023px) {
+  .horizon-art { width: 100%; height: 63%; object-position: 75% 44%; opacity: .48;
+    mask-image: linear-gradient(to bottom,black 30%,transparent); }
+  .home-hero-copy h1 { text-shadow: 0 3px 22px #080916; }
+}
+@media(prefers-reduced-transparency:reduce) {
+  :is(.admin-glass,.storefront-shell) { --glass-surface: linear-gradient(#1b2033,#181a2b); }
+  .storefront-shell .store-header[data-scrolled] { background: #141727; backdrop-filter: none; }
+}
+.account-shortcuts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; padding: .3rem;
+  background: var(--glass-surface); border: 1px solid var(--glass-edge); border-radius: 1rem; }
+.account-shortcuts .spec-chip { justify-content: center; min-height: 44px; border-color: transparent; }
+.account-glass section[id]:target { outline: 1px solid var(--glass-edge); outline-offset: 3px; border-radius: 1rem; }
+.storefront-shell .product-purchase { background: var(--glass-surface); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
+.storefront-shell .product-price-box { background: linear-gradient(110deg,#a395ff21,#81ccff0a); }
+@media(min-width:1024px) {
+  .storefront-shell .product-detail-grid { grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr); }
+}

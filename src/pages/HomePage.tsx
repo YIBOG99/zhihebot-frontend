@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, ChevronRight, Sparkles, Zap } from 'lucide-react';
 import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
-import { BrandLogo } from '@/components/BrandLogo';
+import { useState } from 'react';
+import { productFamilyTitle } from '@/lib/product-family';
 import { ProductCard } from '@/components/ProductCard';
 
 function GlitchLine({ text, gradient = false }: { text: string; gradient?: boolean }) {
@@ -47,14 +48,18 @@ export function HomePage() {
   ];
 
   const hot = products.filter((p) => p.is_hot).slice(0, 3);
-  const allProducts = products;
+  const [search, setSearch] = useState('');
+  const [zone, setZone] = useState('');
+  const term = search.trim().toLocaleLowerCase();
+  const allProducts = products.filter(p => {
+    const name = productFamilyTitle(p.title, metrics?.product_group_titles?.[p.id]);
+    return (!zone || p.category_slug === zone) && [name, p.title, p.subtitle].some(value => value?.toLocaleLowerCase().includes(term));
+  });
 
   return (
     <main className="quantum-home min-h-screen bg-background">
       <section className="quantum-hero relative overflow-hidden border-b border-border">
-        <div className="quantum-grid" aria-hidden="true"><div className="quantum-horizon" /><div className="quantum-floor" /></div>
-        <div className="home-glow home-glow-a" />
-        <div className="home-glow home-glow-b" />
+        <img className="horizon-art" src="/visuals/event-horizon.webp" width="1120" height="840" alt="" fetchPriority="high" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-16 sm:px-6 sm:pb-20 sm:pt-20 lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-24 lg:pt-24">
           <div className="relative z-10 max-w-4xl home-hero-copy">
             <div className="hero-kicker">
@@ -85,13 +90,6 @@ export function HomePage() {
               <Link to="/faq" className="hover:text-foreground transition">售后 FAQ</Link>
               <span>·</span>
               <Link to="/tutorials" className="hover:text-foreground transition">已有卡密？直接充值</Link>
-            </div>
-          </div>
-          <div className="hero-orbit-scene relative mx-auto hidden w-full max-w-[520px] lg:block" aria-hidden="true">
-            <div className="orbit-ring orbit-ring-outer" />
-            <div className="orbit-ring orbit-ring-inner" />
-            <div className="orbit-core store-orbit-core">
-              <BrandLogo size={92} rounded="full" />
             </div>
           </div>
         </div>
@@ -139,6 +137,14 @@ export function HomePage() {
           </div>
           <Link to="/faq" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:flex">购买前先看 FAQ <ChevronRight size={15} /></Link>
         </div>
+        <div className="catalog-controls">
+          <input type="search" aria-label="搜索商品" placeholder="搜索商品名称或套餐" value={search} onChange={e => setSearch(e.target.value)} />
+          <select aria-label="筛选商品专区" value={zone} onChange={e => setZone(e.target.value)}>
+            <option value="">全部专区</option>
+            {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+          </select>
+        </div>
+        {!loadingProducts && (search || zone) && <p className="mb-4 text-sm text-muted-foreground" role="status">找到 {allProducts.length} 件商品 · <button className="text-primary" onClick={() => { setSearch(''); setZone(''); }}>清除筛选</button></p>}
         {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{allProducts.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
       </section>
 

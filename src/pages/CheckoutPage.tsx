@@ -396,11 +396,11 @@ export function CheckoutPage() {
   if (result) {
     const paymentFinalized = gatewayProgress === 'paid' || gatewayProgress === 'settled' || gatewayProgress === 'review';
     return (
-      <div className="mx-auto max-w-2xl px-4 sm:px-6 py-12">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6 py-12">
         <div className="glow-frame rounded-2xl border border-success/30 bg-success/5 p-6 text-center">
           <Check size={32} className="mx-auto mb-3 text-success" />
           <h1 className="text-xl font-bold text-foreground">{gatewayProgress === 'settled' ? '已交付' : gatewayProgress === 'paid' ? '已收款，待交付' : gatewayProgress === 'review' ? '订单需要人工复核' : '订单已创建'}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{paymentFinalized ? '请到查单页查看订单和交付状态。' : '请选择支付方式，付款后自动核账。'}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{paymentFinalized ? '请到查单页查看订单和交付状态。' : '请选择支付方式，并按对应说明完成付款。'}</p>
         </div>
 
         {/* Order info */}
@@ -456,7 +456,7 @@ export function CheckoutPage() {
                 该商品暂时没有可用的支付方式。
               </div>
             ) : (
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {pickableChannels.map((c) => {
                 const Icon = CHANNEL_ICON[c.icon] ?? QrCode;
                 const feeAmt = feeOf(c.id);

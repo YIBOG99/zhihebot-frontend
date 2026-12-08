@@ -95,7 +95,7 @@ export function AccountPage() {
           </div>
         )}
 
-        <nav aria-label="个人中心快捷入口" className="flex flex-wrap gap-2">
+        <nav aria-label="个人中心快捷入口" className="account-shortcuts">
           <a href="#account-wallet" className="spec-chip">我的钱包</a>
           <a href="#account-orders" className="spec-chip">我的订单</a>
           <a href="#account-invite" className="spec-chip">邀请好友</a>

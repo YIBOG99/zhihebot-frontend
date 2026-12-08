@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Menu, X, User, LogOut, LayoutDashboard, Search } from 'lucide-react';
 import { useCategories } from '@/lib/queries';
@@ -16,6 +16,23 @@ const NAV_LINKS = [
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function keydown(event: KeyboardEvent) {
+      if (event.key === 'Escape') { setOpen(false); menuButton.current?.focus(); }
+    }
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('keydown', keydown);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', keydown);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [open]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const update = () => setScrolled(window.scrollY > 24);
@@ -35,7 +52,7 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 store-header" data-scrolled={scrolled}>
+    <header ref={header} className="sticky top-0 z-50 store-header" data-scrolled={scrolled}>
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex min-w-0 items-center gap-3" onClick={() => setOpen(false)}>
           <BrandLogo size={42} rounded="full" className="store-brand-mark" />
@@ -81,6 +98,7 @@ export function SiteHeader() {
           )}
           <button
             onClick={() => setOpen(!open)}
+            ref={menuButton}
             aria-expanded={open}
             aria-controls="mobile-store-menu"
             aria-label={open ? '关闭菜单' : '打开菜单'}
