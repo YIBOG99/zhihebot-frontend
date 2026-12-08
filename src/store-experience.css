@@ -809,3 +809,6 @@
 @media (prefers-reduced-transparency: reduce) {
   .storefront-shell :is(.experience-panel, .store-header[data-scrolled=true]), .admin-rail-shell { backdrop-filter: none; background-color: #151b2b; }
 }
+
+.storefront-shell .home-catalog-grid .product-card-media { display: block; aspect-ratio: auto; }
+.storefront-shell .home-catalog-grid .product-card-media > img { display: block; width: 100%; height: auto; position: static; }
