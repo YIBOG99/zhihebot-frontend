@@ -1,4 +1,4 @@
-import { verifyChpayMerchant } from "./chpay.js";
+import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
@@ -278,12 +278,14 @@ export default {
     const db=database(env);
     if(request.method==="GET")return json({configured:await db("rpc/worker_chpay_configured",{})});
     const input=await readBody(request,512);
-    const key=typeof input?.key==="string" ? input.key.trim() : "";
-    if(!/^[A-Za-z0-9]{32}$/.test(key) || !await verifyChpayMerchant(key))
-     return json({message:"服务商未验证通过，请核对商户 1486 的 V1 密钥和商户状态。"},422);
-    if(!await db("rpc/worker_save_chpay_key",{_actor:actor,_key:key}))return json({error:"SAVE_FAILED"},403);
+    const parsed=readChpayKey(input?.key);
+    if(!parsed.key)return json({message:parsed.message},422);
+    const check=await verifyChpayMerchant(parsed.key);
+    if(check.status!==200)return json({message:check.message},check.status);
+    if(!await db("rpc/worker_save_chpay_key",{_actor:actor,_key:parsed.key}))
+     return json({message:"密钥已通过验证，当前账户无权保存。请重新登录管理员账户。"},403);
     return json({configured:true});
-   } catch {return json({message:"验证或保存暂时失败，请稍后重试。"},503);}
+   } catch {return json({message:"商城暂时无法读取或保存商户配置，请稍后重试。"},503);}
   }
   if(path==="/api/chpay/notify"){
    if(request.method!=="GET")return new Response("fail",{status:405});

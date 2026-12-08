@@ -19,7 +19,7 @@ export function CheckoutChannelSettings() {
   const [changes, setChanges] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
   const chpay = useQuery({ queryKey: ['chpay-merchant'], queryFn: () => merchantConfig() });
-  const [merchantKey, setMerchantKey] = useState('');
+  const [merchantError, setMerchantError] = useState('');
   const [verifying, setVerifying] = useState(false);
   const rules = query.data ?? undefined;
   function value(id: PaymentVisibilityKey) {
@@ -86,21 +86,26 @@ export function CheckoutChannelSettings() {
         <form className="space-y-3" onSubmit={async event => {
           event.preventDefault();
           if (verifying) return;
+          const form = event.currentTarget;
+          const key = String(new FormData(form).get('merchantKey') ?? '');
+          setMerchantError('');
           setVerifying(true);
           try {
-            await merchantConfig(merchantKey.trim());
-            setMerchantKey('');
+            await merchantConfig(key);
+            form.reset();
             await chpay.refetch();
             toast.success('验证通过，密钥已保存。可在支付方式管理中启用。');
-          } catch (error) { toast.error(error instanceof Error ? error.message : '验证失败'); }
+          } catch (error) { setMerchantError(error instanceof Error ? error.message : '验证失败，请重试'); }
           finally { setVerifying(false); }
         }}>
           <label className="block text-sm">V1 商户密钥
-            <input type="password" autoComplete="new-password" spellCheck={false} value={merchantKey} onChange={e => setMerchantKey(e.target.value)}
+            <input type="password" name="merchantKey" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required readOnly={verifying}
+              aria-invalid={Boolean(merchantError)} aria-describedby={merchantError ? "chpay-key-error" : undefined} onInput={() => setMerchantError('')}
               placeholder={chpay.data?.configured ? '粘贴新密钥以更换' : '从服务商后台复制 MD5 密钥'}
               className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2" />
           </label>
-          <button disabled={verifying || !merchantKey.trim()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{verifying ? '验证中…' : '验证并保存密钥'}</button>
+          {merchantError && <p id="chpay-key-error" role="alert" className="text-sm text-danger">{merchantError}</p>}
+          <button disabled={verifying} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{verifying ? '验证中…' : '验证并保存密钥'}</button>
         </form>
       </section>
       <WechatBackupSettings />

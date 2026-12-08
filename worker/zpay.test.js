@@ -266,6 +266,23 @@ test('CHPAY hosted checkout, signed notification and reconciliation are bound to
    assert.equal(url.origin,'https://www.chpay.cc');assert.equal(url.searchParams.get('act'),'order');assert.equal(opts.redirect,'manual');
    return Response.json({...receipt,code:1,status:1});
  });
- assert.equal(await verifyChpayMerchant(key,async()=>Response.json({code:1,pid:'1486',active:1,key})),true);
- assert.equal(await verifyChpayMerchant(key,async()=>Response.json({code:-3})),false);
+ assert.deepEqual(await verifyChpayMerchant(key,async()=>Response.json({code:1,pid:'1486',active:1,key})),{status:200});
+ assert.equal((await verifyChpayMerchant(key,async()=>Response.json({code:-3}))).status,422);
+});
+
+test('CHPAY distinguishes input, access, credentials and merchant status without echoing secrets', async () => {
+ const {readChpayKey,verifyChpayMerchant} = await import('./chpay.js');
+ const key = 'abCD98!+'.repeat(4);
+ assert.deepEqual(readChpayKey(key.slice(0,16)+'\r\n\u200b'+key.slice(16)),{key});
+ assert.match(readChpayKey(key.slice(0,13)).message,/13 位/);
+ const result = body => verifyChpayMerchant(key,async()=>Response.json(body));
+ for(const [body,expected] of [
+   [{code:-3,msg:'商户密钥错误'},/商户密钥错误.*代码 -3/],
+   [{code:-1,msg:'IP白名单'},/接口的访问/],
+   [{code:1,pid:1486,active:0},/被停用/],
+   [{code:1,pid:1486},/未返回可识别/],
+   [{code:1,pid:1487,active:1},/编号与 1486 不一致/],
+ ]) assert.match((await result(body)).message,expected);
+ assert.ok(!JSON.stringify(await result({code:-1,msg:key,key})).includes(key));
+ assert.equal((await verifyChpayMerchant(key,async()=>{throw Error('fixture timeout');})).status,502);
 });
