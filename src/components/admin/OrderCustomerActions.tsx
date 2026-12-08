@@ -33,7 +33,7 @@ export function OrderCustomerActions({ order, reload }: { order: OrderRow; reloa
       const result = await response.json();
       const checked = result.state === 'paid' || result.state === 'settled';
       setCheckNote(checked ? '已确认到账，订单状态已刷新。' : result.state === 'review' ? '网关已返回付款记录，请复核订单状态。'
-        : result.check === 'gateway_unconfirmed' ? '网关仍显示未付款。'
+        : ['gateway_unconfirmed', 'gateway_unpaid_verified'].includes(result.check) ? '网关仍显示未付款。'
         : result.check?.startsWith('gateway_') ? '网关尚未提供可核验的到账结果（' + result.check + '）。'
         : '核账正在进行或尚无结果，请稍后重查。');
       if (checked || result.state === 'review') await reload();

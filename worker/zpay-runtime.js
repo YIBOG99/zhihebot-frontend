@@ -59,6 +59,8 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment, query
         return await settle(attempt, data.trade_no) ? "confirmed" : "record_rejected";
       }
       if (String(data.code) !== "1") return "gateway_rejected";
+      if (String(data.status) === "0" && matchQuery({ ...data, status: "1", trade_no: data.trade_no || "unpaid" }, attempt))
+        return "gateway_unpaid_verified";
       if (String(data.status) !== "1") return "gateway_unconfirmed";
       if (data.type !== CHANNELS[attempt.channel]?.type) return "gateway_type_mismatch";
       if (data.param && data.param !== attempt.channel) return "gateway_param_mismatch";

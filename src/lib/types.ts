@@ -50,7 +50,7 @@ export interface OrderRow {
   /** 支付时限截止时刻；NULL = 本功能上线前的老订单，不限时 */
   expires_at?: string | null;
   /** 关闭来源；NULL = 历史遗留（当时唯一关单入口是后台手动，UI 兜底显示管理员手动关闭） */
-  close_reason?: 'timeout_auto' | 'admin_manual' | 'customer_cancel' | null;
+  close_reason?: import('./order-status').OrderCloseReason | null;
   created_at: string; updated_at: string;
 }
 export interface ContentRow {

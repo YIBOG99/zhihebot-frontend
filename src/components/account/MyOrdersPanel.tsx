@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { CreditCard, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OrderRow } from '@/lib/types';
-import { isAwaitingPayment, isDelivered, orderStatusLabel } from '@/lib/order-status';
+import { customerCanCancel, orderCloseReasonLabel, isAwaitingPayment, isDelivered, orderStatusLabel } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { OrderDelivery } from '@/components/OrderDelivery';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
@@ -19,20 +19,15 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   closed:                { label: '已关闭', cls: 'bg-muted/20 text-muted-foreground' },
 };
 
-type Filter = 'all' | 'pending' | 'completed';
+type Filter = 'all' | 'pending' | 'completed' | 'closed';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: '全部' },
   { id: 'pending', label: '待付款' },
   { id: 'completed', label: '已完成' },
+  { id: 'closed', label: '已关闭' },
 ];
 
 interface Props { orders: OrderRow[]; loading: boolean; err: string | null; onChanged: () => void; }
-
-const CLOSE_LABEL: Record<string, string> = {
-  timeout_auto: '超时自动关闭',
-  admin_manual: '管理员手动关闭',
-  customer_cancel: '你已主动取消',
-};
 
 /**
  * 待付款订单的操作行：继续支付 + 取消订单。
@@ -69,7 +64,7 @@ function PendingActions({ order, onCancelled }: { order: OrderRow; onCancelled: 
         className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.99]">
         <CreditCard size={13} /> {bound ? '查看付款结果' : '继续支付'}
       </Link>
-      {!bound && order.status === 'pending_payment' && <button type="button" onClick={() => void handleCancel()} disabled={busy}
+      {customerCanCancel(order) && <button type="button" onClick={() => void handleCancel()} disabled={busy}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-danger/40 hover:text-danger disabled:opacity-60"
       >
         <X size={13} /> {busy ? '取消中…' : armed ? '确认取消' : '取消订单'}
@@ -87,7 +82,7 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
   const list = displayOrders.filter((o) =>
     filter === 'all' ? true
       : filter === 'pending' ? isAwaitingPayment(o)
-      : isDelivered(o),
+      : filter === 'closed' ? o.status === 'closed' : isDelivered(o),
   );
 
   return (
@@ -118,7 +113,7 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
       ) : (
         <ul className="space-y-3">
           {list.map((o) => {
-            const awaiting = isAwaitingPayment(o) && !!lockedZpayChannel(o.payment_method);
+            const awaiting = isAwaitingPayment(o) && (!!lockedZpayChannel(o.payment_method) || o.payment_method === 'usdt');
             const expired = isAwaitingPayment(o) && !!o.expires_at && Date.parse(o.expires_at) <= Date.now();
             const original = STATUS_LABEL[o.status] ?? { label: o.status, cls: '' };
             const st = { ...original, label: awaiting ? '待核实付款' : expired ? '支付已超时' : orderStatusLabel(o) };
@@ -143,7 +138,7 @@ export function MyOrdersPanel({ orders, loading, err, onChanged }: Props) {
                 </div>
                 {o.status === 'closed' && (
                   <p className="mt-2 text-[11px] text-muted-foreground">
-                    关闭原因：{CLOSE_LABEL[o.close_reason ?? 'admin_manual'] ?? '订单已关闭'}
+                    关闭原因：{orderCloseReasonLabel(o.close_reason)}
                   </p>
                 )}
                 {/* 待付款 / 支付中且仍在时限内：给出续付与主动取消入口 */}

@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { StatsBoard, StatsSkeleton, StatsError } from '@/components/AdminStatsPanel';
-import { isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
+import { orderCloseReasonLabel, isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
 import { CheckoutChannelSettings } from '@/components/admin/CheckoutChannelSettings';
 import { OrderDelivery } from '@/components/OrderDelivery';
@@ -517,7 +517,7 @@ function OrdersTab() {
     <div>
       <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed'].map((s) => (
+          {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed', 'closed'].map((s) => (
             <button key={s} onClick={() => setFilter(s)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs transition-colors ${filter === s ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
               {s === 'all' ? '全部' : ORDER_STATUS_LABEL[s]}
@@ -591,7 +591,7 @@ function OrdersTab() {
                     {o.status === 'closed' && (
                       <p className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${o.close_reason === 'timeout_auto' ? 'bg-surface-3 text-muted-foreground' : 'bg-info/10 text-info'}`}>
                         <Clock size={11} className="shrink-0" />
-                        关闭原因：{o.close_reason === 'timeout_auto' ? '超时自动关闭' : '管理员手动关闭'}
+                        关闭原因：{orderCloseReasonLabel(o.close_reason)}
                       </p>
                     )}
                     {isAwaitingPayment(o) && o.expires_at && (

@@ -26,3 +26,20 @@ export function orderStatusLabel(order: PaymentState) {
   if (isPaymentConfirmed(order)) return '已收款，待交付';
   return order.status === 'pay_processing' ? '支付核实中' : '待付款';
 }
+
+
+export type OrderCloseReason = 'customer_cancel' | 'timeout_auto' | 'manual_admin' | 'admin_manual';
+
+export function orderCloseReasonLabel(reason?: string | null): string {
+  switch (reason) {
+    case 'customer_cancel': return '客户主动取消';
+    case 'timeout_auto': return '超时未支付，自动关闭';
+    case 'manual_admin':
+    case 'admin_manual': return '管理员手动关闭';
+    default: return '订单已关闭';
+  }
+}
+
+export function customerCanCancel(order: PaymentState & { payment_method?: string | null }) {
+  return order.status === 'pending_payment' && !isPaymentConfirmed(order) && !order.payment_method;
+}

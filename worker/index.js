@@ -112,16 +112,23 @@ async function customerOperation(request,env,operation) {
   const input=await readBody(request,2048);
   if(!input || typeof input!=="object")return json({message:"请检查请求信息"},400);
   const validOrder=typeof input._order_id==="string" && input._order_id.length>0 && input._order_id.length<=80;
-  if(operation==="lookup" && (!validOrder || typeof input._contact!=="string" || input._contact.length>254 ||
+  if((operation==="lookup" || operation==="cancel") && (!validOrder || typeof input._contact!=="string" || input._contact.length>254 ||
    typeof input._password_hash!=="string" || !/^[a-f0-9]{64}$/.test(input._password_hash)))
    return json({message:"请检查查询信息"},400);
   if((operation==="balance" || (operation==="orders" && input._order_id!=null)) && !validOrder)return json({message:"请检查订单号"},400);
   if(operation==="recharge" && (typeof input._amount!=="number" || input._amount<1 || input._amount>9999))
    return json({message:"请检查充值金额"},400);
   const buyer=await userId(request);
-  if(!buyer && (operation!=="lookup" || request.headers.has("Authorization")))
+  if(!buyer && (!["lookup","cancel"].includes(operation) || request.headers.has("Authorization")))
    return json({message:"请重新登录"},401);
   const db=database(env);
+  if(operation==="cancel"){
+   if(await blockedRequest(request,db,buyer))return json({message:"当前访问暂不可用，请联系客服"},403);
+   const error=await db("rpc/worker_customer_cancel",{
+    _order_id:input._order_id,_buyer:buyer,_contact:input._contact,_hash:input._password_hash,
+   });
+   return error?json({message:error},422):json({data:null});
+  }
   if(operation==="balance" || operation==="recharge"){
    const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY?.trim());
    if(!device)return json({message:"请刷新页面后重试"},400);
@@ -215,7 +222,10 @@ export default {
   if(usdtConfiguration(env).enabled)
    jobs.push(sweepUsdt(db,readJson,order=>pushWecomOrders(db,order)));
   if(ready(env))jobs.push(paymentRuntime({db,userId}).sweep(env.ZPAY_KEY));
-  if(env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(pushWecomOrders(db));
+  if(env.SUPABASE_SERVICE_ROLE_KEY?.trim()){
+   jobs.push(db("rpc/worker_close_expired_orders",{}));
+   jobs.push(pushWecomOrders(db));
+  }
   if(deliveryMailReady(env)&&env.SUPABASE_SERVICE_ROLE_KEY?.trim())jobs.push(sendDeliveryEmails(db,env));
   await Promise.allSettled(jobs);
  },
@@ -226,7 +236,7 @@ export default {
    const payment=paymentRuntime({db:database(env),userId});
    ctx.waitUntil(payment.notify(request.url,env.ZPAY_KEY).catch(()=>console.warn("ZPAY signed return could not complete")));
   }
-  const operation=/^\/api\/zpay\/customer\/(lookup|recharge|balance|orders)$/.exec(path)?.[1];
+  const operation=/^\/api\/zpay\/customer\/(lookup|cancel|recharge|balance|orders)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
   if(path==="/api/zpay/usdt/config")return request.method==="GET"
    ? json(usdtConfiguration(env))
@@ -242,7 +252,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"independent-usdt-network-settings-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"order-close-reasons-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];

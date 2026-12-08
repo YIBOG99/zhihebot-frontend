@@ -1,7 +1,7 @@
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { supabase } from '@/supabase/client';
 
-export async function customerOperation<T>(operation: 'lookup' | 'balance' | 'recharge' | 'orders', input: object, signal?: AbortSignal): Promise<T> {
+export async function customerOperation<T>(operation: 'lookup' | 'cancel' | 'balance' | 'recharge' | 'orders', input: object, signal?: AbortSignal): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   const response = await fetch('/api/zpay/customer/' + operation, {
     method: 'POST',

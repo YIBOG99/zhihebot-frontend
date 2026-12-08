@@ -8,7 +8,7 @@ import { OrderDelivery } from '@/components/OrderDelivery';
 import { copyDeliveryText } from '@/components/DeliveryPanel';
 import { PAYMENT_LABEL } from '@/lib/pay-channels';
 import { PayCountdownBar } from '@/components/PayCountdownBar';
-import { isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
+import { customerCanCancel, orderCloseReasonLabel, isAwaitingPayment, isDelivered, isPaymentConfirmed, orderStatusLabel } from '@/lib/order-status';
 import { loadBuyerInfo, hashPassword } from '@/lib/buyer-vault';
 
 const orderTime = new Intl.DateTimeFormat('zh-CN', {
@@ -33,14 +33,7 @@ interface OrderView {
   /** 支付截止时刻；NULL = 本功能上线前的老订单，不显示倒计时 */
   expires_at?: string | null;
   /** 关闭来源；NULL = 历史遗留，按管理员手动关闭兜底展示 */
-  close_reason?: 'timeout_auto' | 'admin_manual' | null;
-}
-
-/** 已关闭订单的原因文案：超时自动关闭 / 管理员手动关闭（历史无值单归入后者） */
-function closeReasonText(reason?: string | null): string {
-  return reason === 'timeout_auto'
-    ? '该订单因超时未付款已自动关闭，如需购买请重新下单。'
-    : '该订单已由管理员关闭，如有疑问请联系客服。';
+  close_reason?: import('@/lib/order-status').OrderCloseReason | null;
 }
 
 export function OrderLookupPage() {
@@ -49,6 +42,8 @@ export function OrderLookupPage() {
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<string>();
+  const [cancelling, setCancelling] = useState(false);
   const usdtEnabled = useUsdtEnabled();
   const [verifiedLookup, setVerifiedLookup] = useState<{ _order_id: string; _contact: string; _password_hash: string } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -78,6 +73,7 @@ export function OrderLookupPage() {
     setError(null);
     setOrder(null);
     setVerifiedLookup(null);
+    setCancelTarget(undefined);
     try {
       const hash = masked ? savedHash! : await hashPassword(password);
       const credentials = { _order_id: orderNo.trim(), _contact: contact.trim(), _password_hash: hash };
@@ -192,16 +188,30 @@ export function OrderLookupPage() {
                 </footer>
               </article>
 
-              {usdtEnabled && awaitingPayment && order.payment_method === 'usdt' && verifiedLookup && (
+              {usdtEnabled && (awaitingPayment || order.close_reason === 'timeout_auto') && order.payment_method === 'usdt' && verifiedLookup && (
                 <UsdtPayment order={order.id} passwordHash={verifiedLookup._password_hash} canCreate={false}
                   onVerified={() => void customerOperation<OrderView>('lookup', verifiedLookup).then(setOrder).catch(() => {})} />
               )}
               {awaitingPayment && <div className="experience-panel order-progress">
                 <p>{order.payment_method ? '暂未核实到账。如果已经付款，请勿重复支付。' : '订单正在等待付款。'}</p>
                 {order.expires_at && <PayCountdownBar expiresAt={order.expires_at} />}
+                {verifiedLookup && customerCanCancel(order) && (
+                  <button type="button" className="experience-quiet mt-3" disabled={cancelling} onClick={async () => {
+                    if (cancelTarget !== order.id) { setCancelTarget(order.id); return; }
+                    setCancelling(true);
+                    try {
+                      await customerOperation('cancel', verifiedLookup);
+                      setOrder(current => current?.id === order.id
+                        ? { ...current, status: 'closed', close_reason: 'customer_cancel' } : current);
+                      toast.success('订单已取消');
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : '取消失败，请重试');
+                    } finally { setCancelling(false); setCancelTarget(undefined); }
+                  }}>{cancelling ? '取消中…' : cancelTarget === order.id ? '确认取消订单' : '取消订单'}</button>
+                )}
               </div>}
               {awaitingDelivery && <p className="experience-panel order-progress">付款已确认。完成交付后，内容会显示在这里。</p>}
-              {order.status === 'closed' && <p className="experience-panel order-progress">{closeReasonText(order.close_reason)}</p>}
+              {order.status === 'closed' && <p className="experience-panel order-progress">{orderCloseReasonLabel(order.close_reason)}</p>}
 
               {isDelivered(order) && <OrderDelivery key={order.id} orderId={order.id} text={order.delivery_text}
                 card={order.card_secret} redeemUrl={typeof snapshot?.redeem_url === 'string' ? snapshot.redeem_url : null} />}
