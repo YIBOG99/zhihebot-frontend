@@ -8,7 +8,7 @@ import { formatYuan } from '@/lib/utils';
 
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
-export function ProductCard({ product, metrics }: { product: Product; metrics: StoreMetrics | undefined }) {
+export function ProductCard({ product, metrics, naturalCover = false }: { product: Product; metrics: StoreMetrics | undefined; naturalCover?: boolean }) {
   const title = productFamilyTitle(product.title, metrics?.product_group_titles?.[product.id]);
   const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
   const discount = product.original_price && product.original_price > product.price
@@ -21,7 +21,7 @@ export function ProductCard({ product, metrics }: { product: Product; metrics: S
       {/* Cover */}
       <div className="product-card-media relative overflow-hidden bg-surface-2">
         <img src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url)}
-          sizes="auto, (max-width: 639px) 92vw, (max-width: 1023px) 48vw, (max-width: 1280px) 32vw, 405px" alt=""
+          sizes={`${naturalCover ? '' : 'auto, '}(max-width: 639px) 92vw, (max-width: 1023px) 48vw, (max-width: 1280px) 32vw, 405px`} alt=""
           onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)}
           className="block h-auto w-full" loading="lazy" decoding="async" />
         <span className="cover-shine" aria-hidden />

@@ -160,7 +160,7 @@ export function HomePage() {
             <section key={slug} aria-label={group.name}>
               <h3 className="mb-3 border-b border-border pb-2 text-lg font-bold text-foreground">{group.name}</h3>
               <div className="home-catalog-grid grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {group.items.map(p => <ProductCard key={p.id} product={p} metrics={metrics} />)}
+                {group.items.map(p => <ProductCard naturalCover key={p.id} product={p} metrics={metrics} />)}
               </div>
             </section>
           ))}
