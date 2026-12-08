@@ -40,7 +40,7 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
       ...channel,
       label: channel.id === 'wechat' ? '微信支付' : channel.label,
       badge: '自动核账',
-      desc: '跳转到支付平台，到账后自动处理订单。',
+      desc: channel.id === 'wechat' ? '前往 ZPAY 网页收银台使用微信付款，到账后自动核账。' : '跳转到支付平台，到账后自动处理订单。',
     };
   });
 }

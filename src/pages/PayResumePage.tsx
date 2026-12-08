@@ -1,6 +1,5 @@
 import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
-import { WechatBackupPayment } from '@/components/WechatBackupPayment';
-import { openWechatBackup, ownOrder, type WechatBackupQuote } from '@/lib/customer-operation';
+import { ownOrder } from '@/lib/customer-operation';
 import { payWithBalance, useMyWallet } from '@/lib/wallet';
 import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
@@ -8,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { availableCheckoutChannels, checkoutChannelFee, checkZpayStatus, lockedZpayChannel, openZpay, useZpayEnabled } from '@/lib/zpay';
-import { isChannelConfigured, isPaymentVisible, PAY_CHANNELS } from '@/lib/pay-channels';
+import { isPaymentVisible, PAY_CHANNELS } from '@/lib/pay-channels';
 import { callOrderRpc, useSiteSettings, useProduct } from '@/lib/queries';
 import type { CheckoutChannel, OrderRow } from '@/lib/types';
 import { customerCanCancel, orderCloseReasonLabel, isAwaitingPayment, isDelivered } from '@/lib/order-status';
@@ -19,7 +18,6 @@ export function PayResumePage() {
   const { user, loading } = useAuthSession();
   const enabled = useZpayEnabled();
   const usdtEnabled = useUsdtEnabled();
-  const [backupQuote, setBackupQuote] = useState<WechatBackupQuote | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -39,12 +37,9 @@ export function PayResumePage() {
   const bound = lockedZpayChannel(order?.payment_method);
   const pending = !!order && isAwaitingPayment(order);
   const timedOut = expired || (!!order?.expires_at && Date.parse(order.expires_at) <= Date.now());
-  const backupBound = order?.payment_method === 'wechat_backup';
-  const canPay = pending && !timedOut && enabled && !backupBound && !backupQuote;
+  const retiredWechat = order?.payment_method === 'wechat_backup';
+  const canPay = pending && !timedOut && enabled && !retiredWechat;
   const rules = settings?.checkout_channels;
-  const canOpenBackup = order && pending && !timedOut && !order.is_recharge && !attempt &&
-    isChannelConfigured('wechat_backup', settings?.payment) &&
-    (backupBound || (!order.payment_method && isPaymentVisible('wechat_backup', rules)));
   const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat'] : product?.payment_methods ?? [])
     .filter(({ id: channel }) => order?.payment_method !== 'usdt' && (!bound || channel === bound));
   const fee = (channel: CheckoutChannel) => bound ? Number(order?.channel_fee ?? 0)
@@ -86,21 +81,13 @@ export function PayResumePage() {
                 {order.status === 'closed' ? orderCloseReasonLabel(order.close_reason) + '。'
                   : isDelivered(order) ? (order.is_recharge ? '充值已到账，可在个人中心查看余额与流水。' : '订单已交付，可在个人中心查看交付内容。')
                   : order.status === 'paid_pending_delivery' ? (order.is_recharge ? '已确认收款，正在入账。' : '已确认收款，正在等待交付。')
+                  : retiredWechat ? '原备用收款码已停用。已付款请凭订单号和付款凭证联系客服核账，未付款可取消订单后重新下单。'
                   : attempt ? '暂未核实到账。如果已经付款，请先查询结果。'
                   : timedOut ? '已超过支付时限。如需购买，可返回商品页重新下单。'
-                  : (!enabled || channels.length === 0) && !canOpenBackup ? '暂无可用支付方式，订单已保留。'
+                  : !enabled || channels.length === 0 ? '暂无可用支付方式，订单已保留。'
                   : '请选择支付方式，无需重新下单。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-3 text-sm">
-                {pending && !timedOut && backupQuote && <WechatBackupPayment quote={backupQuote} order={order.id} />}
-                {canOpenBackup && !backupQuote && <button type="button" disabled={busy || checking}
-                  className="rounded-lg border border-border px-4 py-2 disabled:opacity-60"
-                  onClick={async () => {
-                    setBusy(true);
-                    try { setBackupQuote(await openWechatBackup(order.id)); }
-                    catch (error) { toast.error(error instanceof Error ? error.message : '暂时无法打开收款码'); }
-                    finally { setBusy(false); void orderQuery.refetch(); }
-                  }}>微信支付（备用）</button>}
                 {attempt && pending && <button type="button" onClick={() => void check()} disabled={busy || checking}
                   className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60">
                   {checking ? '正在查询…' : '查询付款结果'}
