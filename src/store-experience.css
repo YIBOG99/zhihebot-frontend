@@ -568,3 +568,14 @@
   color: #10152d;
   background: linear-gradient(108deg,#9ae3f4,#b3a3fa 62%,#d6aff1);
 }
+
+/* Let the hero paint underneath the sticky navigation on the landing page. */
+.storefront-shell:has(.quantum-home) { --home-header-height: 76px; }
+.storefront-shell .quantum-home {
+  margin-top: calc(-1 * var(--home-header-height));
+}
+.storefront-shell .quantum-home .quantum-hero { padding-top: var(--home-header-height); }
+.storefront-shell .quantum-home .horizon-scene { margin-top: calc(var(--home-header-height) * .55); }
+@media (max-width:639px) {
+  .storefront-shell:has(.quantum-home) { --home-header-height: 3.9rem; }
+}

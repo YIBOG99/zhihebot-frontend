@@ -631,14 +631,14 @@ export function CheckoutPage() {
           {/* Contact */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">邮箱（必填）</label>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
+              <label htmlFor="checkout-email" className="mb-1.5 block text-xs font-semibold text-muted-foreground">邮箱（必填）</label>
+              <input id="checkout-email" autoComplete="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"
                 className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
               {email !== '' && !validEmail && <p className="mt-1 text-xs text-warning">请输入有效的邮箱地址。</p>}
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">手机号（选填）</label>
-              <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="13800138000"
+              <label htmlFor="checkout-tel" className="mb-1.5 block text-xs font-semibold text-muted-foreground">手机号（选填）</label>
+              <input id="checkout-tel" autoComplete="tel" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="13800138000"
                 className="w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary" />
             </div>
           </div>
@@ -758,7 +758,7 @@ export function CheckoutPage() {
                 : 'btn-sheen bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary-hover'
             }`}>
             {throttled ? <TimerOff size={16} /> : submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : '提交订单并选择支付方式'}
+            {throttled ? rateLimitButtonLabel(throttleLeft) : submitting ? '提交中…' : settingsLoading ? '正在读取支付方式…' : !validEmail ? '请先填写有效邮箱' : !hasExternalPaymentChannels ? '暂无可用支付方式' : '提交订单并选择支付方式'}
           </button>
 
           <p className="text-xs text-muted-foreground">为防止恶意下单，提交时会记录此浏览器的设备指纹。</p>

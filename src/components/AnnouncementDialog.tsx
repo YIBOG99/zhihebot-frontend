@@ -1,3 +1,4 @@
+import { homeBootstrap } from '@/lib/home-bootstrap';
 import { useState, useEffect } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import { Bell, MessageSquare, Send, AtSign, Mail, Phone, Users, Globe, ShieldCheck, TriangleAlert, ChevronRight, X, Check, ExternalLink, Link2, QrCode, type LucideIcon } from 'lucide-react';
@@ -79,6 +80,7 @@ type CachedAnnouncement = { announcement: AnnouncementConfig | null; brandName?:
 function HomeAnnouncement() {
   const { data } = useSiteSettings();
   const [cached] = useState<CachedAnnouncement | null>(() => {
+    if (homeBootstrap) return homeBootstrap;
     try {
       return JSON.parse(localStorage.getItem(ANNOUNCEMENT_CACHE) ?? 'null') as CachedAnnouncement | null;
     } catch { return null; }

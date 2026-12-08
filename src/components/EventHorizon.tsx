@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 /** Coordinates follow the 1120 × 840 poster so the moving disk stays on its axis. */
-export function EventHorizon() {
+export function EventHorizon({ enabled }: { enabled: boolean }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const elapsed = useRef(0);
-  const [paused, setPaused] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const canvas = surface.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
@@ -49,7 +48,7 @@ export function EventHorizon() {
     function sync() {
       cancelAnimationFrame(frame);
       previous = 0;
-      if (visible && !document.hidden && !motion.matches && !paused) frame = requestAnimationFrame(paint);
+      if (visible && !document.hidden && !motion.matches) frame = requestAnimationFrame(paint);
     }
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
     observer.observe(canvas);
@@ -61,14 +60,12 @@ export function EventHorizon() {
       document.removeEventListener('visibilitychange', sync);
       motion.removeEventListener('change', sync);
     };
-  }, [paused]);
+  }, [enabled]);
 
-  return <>
+  return (
     <div className="horizon-scene" aria-hidden="true">
       <img className="horizon-art" src="/visuals/event-horizon.webp" width="1120" height="840" alt="" fetchPriority="high" />
-      <canvas ref={surface} width="1120" height="840" />
+      {enabled && <canvas ref={surface} width="1120" height="840" />}
     </div>
-    <button type="button" className="horizon-control" aria-label={paused ? '播放星轨动画' : '暂停星轨动画'}
-      onClick={() => setPaused(value => !value)}>{paused ? <Play size={15} /> : <Pause size={15} />}</button>
-  </>;
+  );
 }

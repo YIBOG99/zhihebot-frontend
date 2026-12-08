@@ -265,7 +265,7 @@ export interface WalletTx {
 }
 export type CheckoutChannel = 'alipay' | 'alipay_qr' | 'wechat';
 export type CheckoutChannelRules = Partial<Record<import('./pay-channels').PaymentVisibilityKey, { enabled: boolean; rate: number }>>;
-export interface SiteSettings { home_metrics?: { stock_status?: string }; checkout_channels?: CheckoutChannelRules; brand: Record<string, string>; contact: Record<string, string>; payment: PaymentChannels; seo: Record<string, string>; referral?: Record<string, unknown>; announcement?: AnnouncementConfig; branding?: BrandingConfig; captcha?: CaptchaConfig; billing?: BillingConfig; recommend?: RecommendConfig; }
+export interface SiteSettings { home_metrics?: { stock_status?: string; horizon_motion?: boolean }; checkout_channels?: CheckoutChannelRules; brand: Record<string, string>; contact: Record<string, string>; payment: PaymentChannels; seo: Record<string, string>; referral?: Record<string, unknown>; announcement?: AnnouncementConfig; branding?: BrandingConfig; captcha?: CaptchaConfig; billing?: BillingConfig; recommend?: RecommendConfig; }
 export interface DashboardPoint { day: string; visits: number; order_count: number; revenue: number; }
 export interface BossSalesRow { title: string; sold_count: number; revenue: number; }
 export interface DashboardData {

@@ -122,7 +122,7 @@ export function ProductDetailPage() {
               <strong className="experience-accent text-xl">¥{formatYuan(Number(product.price) * quantity)}</strong>
             </div>
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <Link to="/checkout/$id" params={{ id: product.id }} search={{ qty: quantity }}
+              <Link preload="intent" to="/checkout/$id" params={{ id: product.id }} search={{ qty: quantity }}
                 className="btn-sheen inline-flex justify-center items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
                 <ShoppingCart size={16} /> 立即下单
               </Link>
