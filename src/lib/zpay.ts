@@ -1,3 +1,4 @@
+import { isWechatH5Cashier } from '../../shared/wechat-h5.js';
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/use-auth-session';
@@ -87,7 +88,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   }).catch(() => { throw new Error('暂时无法打开收银台，订单已保留，请重试。'); });
   const checkout = await response.json();
   if (!response.ok) {
-    if (checkout.error === 'WECHAT_H5_UNAVAILABLE') throw new Error('服务商暂未提供微信 H5 付款链接，请稍后重试或联系客服。');
+    if (checkout.error === 'WECHAT_H5_UNAVAILABLE') throw new Error('此订单暂时无法打开微信网页支付。若已扣款请先查单，未付款可联系客服更换付款方式。');
     if (checkout.error === 'WECHAT_CREATE_REJECTED') throw new Error('服务商未受理微信 H5 付款请求，请联系客服核实通道状态。');
     if (checkout.error === 'ACCESS_BLOCKED') throw new Error('当前设备或账号暂时无法购买，请联系客服。');
     if (checkout.error === 'DEVICE_REQUIRED') throw new Error('请刷新页面后重新发起付款。');
@@ -102,7 +103,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   const wechat = channel === 'wechat';
   const providerOrder = wechat ? checkout.orderNo : checkout.fields?.out_trade_no;
   const validDestination = wechat
-    ? checkout.method === 'GET' && typeof checkout.action === 'string' && /^https:\/\//i.test(checkout.action)
+    ? checkout.method === 'GET' && isWechatH5Cashier(checkout.action)
     : checkout.method === 'POST' && checkout.action === 'https://zpayz.cn/submit.php';
   if (!validDestination || typeof providerOrder !== 'string' || !/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(providerOrder)) {
     throw new Error('未能打开支付平台，请稍后重试。');

@@ -1,3 +1,5 @@
+import { isWechatH5Cashier } from "../shared/wechat-h5.js";
+
 // ZPAY protocol adapter. Only call from trusted server code.
 export const PID = "2026102318431248";
 const GATEWAY = "https://zpayz.cn";
@@ -98,6 +100,29 @@ export async function validatePaidNotification(fields,attempt,key,digest) {
  }catch{return false;}
 }
 
+// Do not navigate the buyer to an opaque cashier page. An HTTPS page can launch a mini program via JS.
+async function wechatH5Destination(result, fetcher) {
+ for (const link of [result.payurl2, result.payurl]) {
+  if (isWechatH5Cashier(link)) return link;
+ }
+ let link = result.payurl2;
+ const signal = AbortSignal.timeout(3500);
+ for (let hop = 0; hop < 2; hop++) {
+  if (typeof link !== "string" || !URL.canParse(link)) break;
+  const url = new URL(link);
+  if (![GATEWAY, "https://z-pay.cn"].includes(url.origin) || url.username || url.password ||
+      !url.pathname.startsWith("/pay/wxpay/")) break;
+  try {
+   const response = await fetcher(url, {method: "HEAD", redirect: "manual", signal});
+   const location = response.headers.get("Location");
+   if (![301, 302, 303, 307, 308].includes(response.status) || !location) break;
+   link = new URL(location, url).href;
+   if (isWechatH5Cashier(link)) return link;
+  } catch { break; }
+ }
+ throw new Error("WECHAT_H5_UNAVAILABLE");
+}
+
 // Alipay uses the hosted form. WeChat requires the H5-specific API result.
 export async function buildCheckout({channel,orderNo,name,amount,quick=false},key,request,digest,fetcher=fetch) {
  if(!Object.hasOwn(CHANNELS,channel)||typeof orderNo!=="string"||!/^(?:[0-9]{1,32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(orderNo)||typeof name!=="string"||!name.trim()||Array.from(name).length>100)throw new Error("INVALID_PAYMENT_REQUEST");
@@ -121,9 +146,8 @@ export async function buildCheckout({channel,orderNo,name,amount,quick=false},ke
   for (const [name, value] of Object.entries(params)) form.set(name, value);
   const result = await requestJson(new URL("/mapi.php", GATEWAY), {method: "POST", body: form}, fetcher);
   if (String(result.code) !== "1") throw new Error("WECHAT_CREATE_REJECTED");
-  const url = typeof result.payurl2 === "string" && URL.canParse(result.payurl2) ? new URL(result.payurl2) : null;
-  if (!url || url.protocol !== "https:" || url.username || url.password) throw new Error("WECHAT_H5_UNAVAILABLE");
-  return {method: "GET", action: url.href, orderNo};
+  const action = await wechatH5Destination(result, fetcher);
+  return {method: "GET", action, orderNo};
  }
  params.sign=await sign(params,key,digest);params.sign_type="MD5";
  return {action:GATEWAY+"/submit.php",method:"POST",fields:params};

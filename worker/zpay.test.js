@@ -175,7 +175,7 @@ test('WeChat H5 uses signed multipart checkout and only the provider H5 link', a
  });
  const order = {channel:'wechat', orderNo:'ZH20261208ABCDEF', amount:'12.34', name:'测试商品'};
  const key = 'fixture-secret';
- const h5 = 'https://cashier.example/pay/h5/order';
+ const h5 = 'https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=fixture-order';
  for (const quick of [false, true]) {
   const checkout = await buildCheckout({...order,quick}, key, request, md5, async (url, options) => {
    assert.equal(String(url), 'https://zpayz.cn/mapi.php');
@@ -194,8 +194,32 @@ test('WeChat H5 uses signed multipart checkout and only the provider H5 link', a
   });
   assert.deepEqual(checkout, {method:'GET',action:h5,orderNo:order.orderNo});
  }
- for (const payurl2 of [undefined, 'weixin://launch', 'javascript:void(0)', 'http://cashier.example/h5']) {
+ for (const payurl2 of [undefined, 'weixin://launch', 'javascript:void(0)', 'http://cashier.example/h5',
+  'https://wxaurl.cn/fixture', 'https://cashier.example/mini', 'https://wx.tenpay.com/mini',
+  'https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb', 'https://wx.tenpay.com.example/pay/h5']) {
   await assert.rejects(buildCheckout(order, key, request, md5, async () =>
    Response.json({code:1, payurl:'https://cashier.example/mini', payurl2})), /WECHAT_H5_UNAVAILABLE/);
  }
+});
+
+test('WeChat checkout resolves verifiable gateway redirects and rejects opaque or mini-program pages', async () => {
+ const order = {channel:'wechat', orderNo:'ZH20261208ABCDEF', amount:'0.01', name:'测试'};
+ const request = new Request('https://zhihebot.shop', {headers:{'CF-Connecting-IP':'192.0.2.1'}});
+ const wrapper = 'https://zpayz.cn/pay/wxpay/fixture';
+ const h5 = 'https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=fixture';
+ async function prepare(response) {
+  return buildCheckout(order, 'fixture', request, md5, async (url, options) => {
+   if (options.method === 'POST') return Response.json({code:1, payurl2:wrapper});
+   assert.equal(options.method, 'HEAD');
+   assert.equal(options.redirect, 'manual');
+   assert.equal(url.href, wrapper);
+   return response;
+  });
+ }
+ assert.equal((await prepare(Response.redirect(h5, 302))).action, h5);
+ await assert.rejects(prepare(Response.redirect('https://wxaurl.cn/example', 302)), /WECHAT_H5_UNAVAILABLE/);
+ await assert.rejects(prepare(new Response('<html></html>')), /WECHAT_H5_UNAVAILABLE/);
+ const direct = await buildCheckout(order, 'fixture', request, md5, async () =>
+  Response.json({code:1, payurl2:'https://cashier.example/miniprogram', payurl:h5}));
+ assert.equal(direct.action,h5);
 });
