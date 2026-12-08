@@ -75,6 +75,7 @@ type StoreDatabase = Database & {
       store_public_metrics: { Args: Record<string, never>; Returns: StoreMetrics };
       admin_product_order_units: { Args: { _product_id: string }; Returns: number };
       admin_add_order_message: { Args: { _order_id: string; _body: string }; Returns: undefined };
+      admin_manual_paid_text_delivery: { Args: { _order_id: string; _body: string; _reference: string; _amount: number }; Returns: undefined };
       admin_deliver_order_text: { Args: { _order_id: string; _body: string }; Returns: undefined };
       admin_product_delivery: { Args: { _product_id: string }; Returns: string | null };
       admin_save_product_delivery: { Args: { _id: string; _payload: Json; _create: boolean; _mode: string; _body: string; _email: boolean }; Returns: undefined };

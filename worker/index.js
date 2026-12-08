@@ -242,7 +242,7 @@ export default {
   }
   if(path==="/api/zpay/health"){
    if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
-   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"sales-usdt-v1"});
+   const response=json({service:"zpay",runtime:true,keyConfigured:typeof env.ZPAY_KEY==="string"&&env.ZPAY_KEY.trim().length>0,acceptingPayments:active(env),quickPayments:Boolean(env.ZPAY_KEY?.trim()),deliveryEmailConfigured:deliveryMailReady(env),revision:"manual-reconciliation-v1"});
    return request.method==="HEAD"?new Response(null,{headers:response.headers}):response;
   }
   const legacyPaths=["/pay/alipay-manual","/pay/alipay-qr","/pay/wechat"];
@@ -257,6 +257,22 @@ export default {
    const pilot=ready(env)&&env.ZPAY_PILOT==="true"&&
     request.headers.has("Authorization")&&await isAdmin(request)==="OK";
    return json({enabled:active(env)||pilot,channels:CHANNELS});
+  }
+  if(path==="/api/zpay/admin/reconcile"){
+   if(request.method!=="POST")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"POST"});
+   if(request.headers.get("Origin")!==new URL(request.url).origin || await isAdmin(request)!=="OK")
+    return json({error:"ROLE_DENIED"},403);
+   if(!ready(env))return json({error:"PAYMENT_NOT_ENABLED"},503);
+   try{
+    const {order,tradeNo}=await readBody(request,1200)??{};
+    if(typeof order!=="string" || (tradeNo!=null && (typeof tradeNo!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tradeNo))))
+     return json({error:"INVALID_REQUEST"},400);
+    const outcome=await paymentRuntime({db:database(env),userId}).adminCheck(order,env.ZPAY_KEY,tradeNo);
+    return outcome?json(outcome):json({error:"NOT_FOUND"},404);
+   }catch(error){
+    if(error instanceof SyntaxError || error instanceof RangeError)return json({error:"INVALID_REQUEST"},400);
+    return json({error:"PAYMENT_TEMPORARILY_UNAVAILABLE"},503);
+   }
   }
   if(path==="/api/zpay/admin/check"){
    if(request.method!=="POST")return json({error:"METHOD_NOT_ALLOWED"},405,{Allow:"POST"});

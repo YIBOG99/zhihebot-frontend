@@ -30,7 +30,7 @@ test('merchant query no secret returned',async()=>{
 
 test('safe gateway error classification',async()=>{
  for(const [status,expected] of [[302,'GATEWAY_REDIRECT'],[403,'GATEWAY_HTTP_403'],[503,'GATEWAY_HTTP_503']]) assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('private',{status})),{ok:false,reason:expected});
- assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('<html>blocked</html>')),{ok:false,reason:'GATEWAY_INVALID_RESPONSE'});
+ assert.deepEqual(await checkMerchant('fixture-key',async()=>new Response('<html>blocked</html>')),{ok:false,reason:'GATEWAY_HTML_RESPONSE'});
  assert.deepEqual(await checkMerchant('fixture-key',async()=>{throw Error('private fixture-key')}),{ok:false,reason:'GATEWAY_NETWORK_ERROR'});
 });
 

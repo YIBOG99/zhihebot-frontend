@@ -1,4 +1,4 @@
-import { CHANNELS, PID, amountToCents, buildHostedCheckout, parseNotification, queryPayment, validatePaidNotification, verifySignature } from "./zpay.js";
+import { CHANNELS, PID, amountToCents, buildHostedCheckout, parseNotification, queryPayment, queryPaymentByTrade, validatePaidNotification, verifySignature } from "./zpay.js";
 
 export function ready(env) {
   return Boolean(env.ZPAY_KEY?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim());
@@ -23,7 +23,13 @@ export function matchQuery(data, attempt) {
   }
 }
 
-export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
+function issue(error) {
+  const message=error?.message??"";
+  return /^(GATEWAY_(HTTP_[1-5][0-9]{2}|NETWORK_ERROR|TIMEOUT|REDIRECT|INVALID_RESPONSE|HTML_RESPONSE|EMPTY_RESPONSE)|STORE_DB_[1-5][0-9]{2})$/.test(message)
+    ? message.toLowerCase() : "temporarily_unavailable";
+}
+
+export function paymentRuntime({ db, userId, digest, query = queryPayment, queryTrade = queryPaymentByTrade }) {
   async function fulfill(attempt) {
     return db("rpc/zpay_fulfill_verified_checkout", { _provider_order_no: attempt.provider_order_no });
   }
@@ -40,16 +46,16 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
 
   async function find(orderNo) {
     if (!/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(orderNo ?? "")) return null;
-    const rows = await db("zpay_transactions?select=provider_order_no,provider_trade_no,channel,amount,state,order_id,last_checked_at&provider_order_no=eq." + orderNo);
+    const rows = await db("zpay_transactions?select=provider_order_no,provider_trade_no,channel,amount,state,order_id,last_checked_at,last_check_result&provider_order_no=eq." + orderNo);
     return rows[0] ?? null;
   }
 
-  async function reconcile(attempt, key) {
+  async function reconcile(attempt, key, tradeNo) {
     if (attempt.state === "paid") {
-      await fulfill(attempt);
+      return await fulfill(attempt);
     } else {
-      const data = await query(attempt.provider_order_no, key);
-      if (matchQuery(data, attempt)) {
+      const data = tradeNo ? await queryTrade(tradeNo,key) : await query(attempt.provider_order_no, key);
+      if (matchQuery(data, attempt) && (!tradeNo || data.trade_no===tradeNo)) {
         return await settle(attempt, data.trade_no) ? "confirmed" : "record_rejected";
       }
       if (String(data.code) !== "1") return "gateway_rejected";
@@ -59,6 +65,14 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       if (data.out_trade_no !== attempt.provider_order_no) return "gateway_order_mismatch";
       return "gateway_evidence_mismatch";
     }
+  }
+
+  async function checkAttempt(attempt,key,tradeNo) {
+    let result;
+    try { result=await reconcile(attempt,key,tradeNo); }
+    catch(error) { result=issue(error); }
+    await db("rpc/zpay_save_check_result",{_provider_order_no:attempt.provider_order_no,_result:result});
+    return result;
   }
 
   return {
@@ -107,7 +121,11 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
       }, key, digest)) return false;
       if (["settled", "paid", "review"].includes(attempt.state) &&
           attempt.provider_trade_no === fields.trade_no) return true;
-      const evidence = await query(attempt.provider_order_no, key);
+      let evidence;
+      try { evidence=await query(attempt.provider_order_no,key); } catch { /* Retry by signed provider trade ID. */ }
+      if (!evidence || String(evidence.code)!=="1") {
+        try { evidence=await queryTrade(fields.trade_no,key); } catch { return false; }
+      }
       if (!matchQuery(evidence, attempt) || evidence.trade_no !== fields.trade_no) return false;
       return settle(attempt, evidence.trade_no);
     },
@@ -120,24 +138,32 @@ export function paymentRuntime({ db, userId, digest, query = queryPayment }) {
           (!attempt.last_checked_at || Date.now() - Date.parse(attempt.last_checked_at) >= 30000)) {
         const claimed = await db("rpc/zpay_claim_return_check", { _provider_order_no: orderNo });
         if (claimed) {
-          try {
-            check = await reconcile(attempt, key);
-            attempt = await find(orderNo) ?? attempt;
-          } catch (error) {
-            const message = error?.message ?? "";
-            check = /^(GATEWAY_(HTTP_[1-5][0-9]{2}|NETWORK_ERROR|TIMEOUT|REDIRECT|INVALID_RESPONSE)|STORE_DB_[1-5][0-9]{2})$/.test(message)
-              ? message.toLowerCase() : "temporarily_unavailable";
-          }
+          check=await checkAttempt(attempt,key);
+          attempt=await find(orderNo)??attempt;
         }
       }
-      return { state: attempt.state, order: attempt.order_id, check };
+      return { state: attempt.state, order: attempt.order_id, check:check??attempt.last_check_result };
+    },
+
+    async adminCheck(orderNo,key,tradeNo) {
+      let attempt=await find(orderNo);
+      if(!attempt)return null;
+      let check=attempt.last_check_result;
+      if(attempt.state==="created" || attempt.state==="paid"){
+        // The same database claim used by automatic polling prevents parallel rechecks.
+        if(attempt.state==="paid" || await db("rpc/zpay_claim_return_check",{_provider_order_no:orderNo})){
+          check=await checkAttempt(attempt,key,tradeNo);
+          attempt=await find(orderNo)??attempt;
+        }
+      }
+      return {state:attempt.state,check};
     },
 
     async sweep(key) {
       const attempts = await db("rpc/zpay_pick_reconciliation", {});
       await Promise.all(attempts.map(async attempt => {
         try {
-          await reconcile(attempt, key);
+          await checkAttempt(attempt, key);
         } catch {
           console.warn("ZPAY reconciliation will retry", attempt.provider_order_no);
         }
