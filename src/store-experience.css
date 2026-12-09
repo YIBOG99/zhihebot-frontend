@@ -812,3 +812,110 @@
 
 .storefront-shell .home-catalog-grid .product-card-media { display: block; aspect-ratio: auto; }
 .storefront-shell .home-catalog-grid .product-card-media > img { display: block; width: 100%; height: auto; position: static; }
+
+/* Diffraction contours and engraved edges for the shop directory and workspace. */
+:is(.storefront-shell, .admin-glass) {
+  --instrument-edge: linear-gradient(105deg, #aacff4a3, #5c809e44 22%, #61729822 65%, #a48bce72);
+  --instrument-face: radial-gradient(ellipse at 100% 100%, #33234776, transparent 62%),
+    linear-gradient(130deg, #172636, #101726 58%, #121322);
+  --instrument-scale: repeating-linear-gradient(90deg, #a3c9e44d 0 1px, transparent 1px 7px);
+}
+.zone-links a {
+  --band: #8df2db;
+  --ridge: 71% 90%;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(6.1rem, 9vw, 8rem);
+  align-items: flex-end;
+  padding: 1rem;
+  color: #f1f6ff;
+  border-radius: .85rem;
+  border-color: color-mix(in srgb, var(--band) 34%, #1b2433);
+  background: radial-gradient(at 100% 15%, color-mix(in srgb, var(--band) 16%, #141925), transparent 80%), #101823;
+  box-shadow: inset 0 1px #f4fcff12;
+}
+.zone-links a:nth-child(4n + 2) { --band: #f5ba91; --ridge: 78% 7%; }
+.zone-links a:nth-child(4n + 3) { --band: #afa3ff; --ridge: 97% 58%; }
+.zone-links a:nth-child(4n) { --band: #81c9ff; --ridge: 63% 80%; }
+.zone-spectrum {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 22% 60% at var(--ridge), transparent 93%, var(--band) 97%, transparent 103%),
+    repeating-radial-gradient(ellipse 22% 60% at var(--ridge), transparent 0 8%, color-mix(in srgb, var(--band) 58%, transparent) 9% 10%, transparent 11% 18%);
+  mask-image: linear-gradient(105deg, transparent 10%, #0003 40%, #000 80%);
+}
+.zone-copy { display: grid; gap: .35rem; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+.zone-copy > span { font-size: clamp(.98rem, 1.5vw, 1.18rem); font-weight: 680; text-shadow: 0 1px 5px #081119; }
+.zone-copy small { font: 500 .72rem/1.3 var(--font-mono); color: #c1cbd8; }
+.zone-links svg {
+  align-self: flex-start; border: 1px solid #c0d7e641; padding: .19rem; box-sizing: content-box;
+  border-radius: 50%; color: var(--band); background: #101722cd;
+}
+.quantum-home > section:not(.quantum-hero) h2,
+.admin-workspace-title { display: flex; align-items: center; gap: .65rem; }
+.quantum-home > section:not(.quantum-hero) h2::before {
+  content: ""; width: .32rem; height: .72em; border-radius: 1px;
+  background: linear-gradient(#b3fff2 0 58%, transparent 58% 72%, #b49aff 72%); flex: none;
+}
+#catalog section > h3, .admin-workspace-title { display: flex; align-items: center; gap: .75rem; }
+#catalog section > h3::after, .admin-workspace-title::after {
+  content: ""; width: 3.75rem; height: .32rem; background: var(--instrument-scale);
+  mask-image: linear-gradient(90deg,#000,transparent);
+}
+.storefront-shell :is(.product-card,.guide-card,.product-purchase,.order-query,.order-receipt,.invite-panel),
+.admin-module-body :is(section.bg-card, form.bg-card, .experience-panel) {
+  border: 1px solid transparent;
+  background: var(--instrument-face) padding-box, var(--instrument-edge) border-box;
+  box-shadow: inset 0 1px #e9f7ff13, 0 9px 25px #03070e36;
+}
+.storefront-shell .product-card-pricing {
+  border-top: 0; background: linear-gradient(90deg, #7fc2d574, #8b81ca45 42%, #9abed21f) top / 100% 1px no-repeat;
+  align-items: center;
+}
+.storefront-shell .product-card .price-tag,
+.storefront-shell .order-amount,
+.storefront-shell .product-price-box .price-tag {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: -.045em; color: #d6eeff;
+}
+.storefront-shell .product-card .stock-badge { display: inline-flex; align-items: center; gap: .35rem; }
+.product-card .stock-badge::before { content: ""; width: .31rem; height: .31rem; background: currentColor; border-radius: 50%; }
+.storefront-shell .catalog-controls, .admin-order-tools {
+  border-radius: .9rem;
+  background: linear-gradient(100deg,#172a39,#151d31 67%,#211d30);
+  box-shadow: inset 2px 0 #92dfed80;
+}
+.storefront-shell .catalog-controls:focus-within, .admin-product-search:focus-within { border-color: #97d6e7; }
+.storefront-shell .store-footer, .admin-glass {
+  background: radial-gradient(ellipse at 0 0,#153242aa,transparent 33rem),
+    radial-gradient(ellipse at 95% 19rem,#38234b73,transparent 34rem),
+    linear-gradient(#8eafde08 1px,transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg,#8eafde08 1px,transparent 1px) 0 0 / 40px 40px, #0a101b;
+}
+.storefront-shell .store-header .nav-pill[aria-current="page"],
+.storefront-shell .mobile-nav-pill[aria-current="page"],
+.admin-module-link[aria-current="page"] {
+  color: #d5fff6; border-color: #83dfd559;
+  background: linear-gradient(115deg,#244644,#1d3042);
+  box-shadow: inset 0 -2px #8cded4;
+}
+.admin-workspace-title svg, .order-intro-icon {
+  color: #adf1e8; background: linear-gradient(145deg, #204449, #22243a);
+  border-color: #80bec456; border-radius: .65rem;
+}
+.storefront-shell > .min-h-screen.bg-background:not(.quantum-home), .storefront-shell .account-glass {
+  background-image: radial-gradient(ellipse at 94% 4rem,#31224a81,transparent 34rem),
+    radial-gradient(ellipse at 0 0,#18344788,transparent 38rem);
+}
+.storefront-shell .checkout-channel:focus-visible, .storefront-shell .spec-chip:focus-visible {
+  outline: 2px solid #9be8dc; outline-offset: 3px;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .zone-spectrum { transition: transform .32s ease-out; }
+  .zone-links a:hover .zone-spectrum, .zone-links a:focus-visible .zone-spectrum { transform: scale(1.07); }
+  .zone-links a:hover { border-color: var(--band); }
+}

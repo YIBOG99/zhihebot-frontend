@@ -123,7 +123,12 @@ export function HomePage() {
         <nav aria-labelledby="zones-heading" className="zone-links">
           {categories.map(c => (
             <Link key={c.slug} to="/category/$slug" params={{ slug: c.slug }}>
-              {c.name.replace(' 专区', '')}<ChevronRight size={16} aria-hidden="true" />
+              <span className="zone-copy">
+                <span>{c.name.replace(' 专区', '')}</span>
+                {!loadingProducts && <small>{products.filter(p => catalogZone(p) === c.slug).length} 件商品</small>}
+              </span>
+              <span className="zone-spectrum" aria-hidden="true" />
+              <ChevronRight size={16} aria-hidden="true" />
             </Link>
           ))}
         </nav>
