@@ -20,8 +20,7 @@ function StoreLayout() {
     const controller = new AbortController();
     async function verify() {
       try {
-        const {data:{session}} = await supabase.auth.getSession();
-        const device = await purchaseDevice();
+        const [{data:{session}}, device] = await Promise.all([supabase.auth.getSession(), purchaseDevice()]);
         const response = await fetch('/api/zpay/site-access', {signal:controller.signal, cache:'no-store',
           headers:{'X-Purchase-Device':device,...(session ? {Authorization:'Bearer '+session.access_token} : {})}});
         if (!controller.signal.aborted) setCheck({identity,status:response.status});
@@ -33,7 +32,14 @@ function StoreLayout() {
     window.addEventListener('focus', verify);
     return () => {controller.abort();window.removeEventListener('focus',verify);};
   }, [identity,loading]);
-  if (loading || check.identity !== identity) return <main className="p-6" role="status">正在加载商店…</main>;
+  if (loading || check.identity !== identity) return (
+    <div className="storefront-shell min-h-screen" aria-busy="true" aria-label="智核商店">
+      <div className="mx-auto flex h-[76px] max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8" aria-hidden="true">
+        <img src="/brand-shop-192.webp" width="42" height="42" alt="" className="rounded-full" />
+        <span className="text-lg font-bold">智核商店</span>
+      </div>
+    </div>
+  );
   if (check.status !== 200) return <main className="p-6">{check.status === 403 ? '当前访问已被限制' : '访问校验暂时不可用，请刷新重试'}</main>;
   return (
     <div className="storefront-shell min-h-screen">
