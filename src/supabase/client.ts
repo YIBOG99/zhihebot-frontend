@@ -54,6 +54,8 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      admin_site_block: { Args: { _order: string; _action: string }; Returns: number };
+      admin_site_block_list: { Args: Record<string, never>; Returns: {order_id:string; identifiers:number}[] };
       admin_optimize_sku: { Args: { _category: string | null }; Returns: number };
       admin_customers: { Args: { _search: string; _offset: number }; Returns: CustomerSummary[] };
       admin_customer_detail: { Args: { _id: string; _offset: number }; Returns: CustomerDetail };

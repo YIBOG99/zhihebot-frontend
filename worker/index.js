@@ -1,6 +1,6 @@
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
-import { purchaseDevice } from "./device-fingerprint.js";
+import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
@@ -47,6 +47,31 @@ async function userId(request) {
  if(!authorization)return null;
  const result=await readJson(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:PUBLIC_KEY,Authorization:authorization}});
  return result.ok?result.data.id:null;
+}
+
+// Short, isolate-local cache coalesces parallel page assets without sharing HTTP responses.
+const siteDecisions = new Map();
+async function denySiteRequest(request, env) {
+ const ip=request.cf ? request.headers.get("CF-Connecting-IP") : null;
+ const cookie=request.headers.get("Cookie")?.match(/(?:^|;\s*)zhihe_purchase_device=([a-f0-9]{64})(?:;|$)/)?.[1];
+ const header=request.headers.get("X-Purchase-Device");
+ const buyer=await userId(request);
+ const devices=[...new Set([cookie,header].filter(value=>/^[a-f0-9]{64}$/.test(value??"")))];
+ if(!devices.length)devices.push(null);
+ for(const value of devices){
+  const key=JSON.stringify([ip,value,buyer]);
+  let entry=siteDecisions.get(key);
+  if(!entry || entry.expires<=Date.now()){
+   const check=async()=>database(env)("rpc/worker_site_denied",{
+    _ip:ip,_device:await deviceDigest(value,env.SUPABASE_SERVICE_ROLE_KEY?.trim()),_buyer:buyer
+   });
+   entry={expires:Date.now()+5000,result:check()};
+   if(siteDecisions.size>=2048)siteDecisions.delete(siteDecisions.keys().next().value);
+   siteDecisions.set(key,entry);
+  }
+  if(await entry.result)return true;
+ }
+ return false;
 }
 
 async function pushWecomOrders(db,orderId=null) {
@@ -238,6 +263,15 @@ export default {
  },
  async fetch(request,env,ctx) {
   const path=new URL(request.url).pathname;
+  if(!["/api/zpay/notify","/api/chpay/notify","/api/zpay/quick/notify"].includes(path)){
+   try{
+    if(await denySiteRequest(request,env)){
+     return path.startsWith("/api/") ? json({message:"当前访问已被限制"},403)
+      : new Response("当前访问已被限制",{status:403,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
+    }
+   }catch{return json({message:"访问校验暂时不可用，请稍后重试"},503);}
+  }
+  if(path==="/api/zpay/site-access")return json({ok:true},200);
   if(path.startsWith("/api/zpay/storefront/"))return storefrontPublic(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson);
   if(path==="/pay/zpay-return"&&request.method==="GET"&&ready(env)&&new URL(request.url).searchParams.has("sign")){
    const payment=paymentRuntime({db:database(env),userId});

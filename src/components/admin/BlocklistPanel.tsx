@@ -1,3 +1,4 @@
+import { SiteBlockPanel } from '@/components/admin/SiteBlockPanel';
 import { useState } from 'react';
 import { Ban, ShieldCheck, UserX, Plus, Mail, Phone, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -120,6 +121,7 @@ export function BlocklistPanel() {
 
   return (
     <div className="space-y-6">
+      <SiteBlockPanel />
       {/* 手动拉黑 */}
       <section className="rounded-xl border border-border bg-card p-4 glow-frame">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
