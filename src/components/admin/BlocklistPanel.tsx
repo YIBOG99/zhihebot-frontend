@@ -39,7 +39,7 @@ function ConfirmButton({
 
 export function BlocklistPanel() {
   const [threshold, setThreshold] = useState(5);
-  const [newType, setNewType] = useState<'email' | 'phone'>('email');
+  const [newType, setNewType] = useState<BlockedCustomer['contact_type']>('email');
   const [newValue, setNewValue] = useState('');
   const [newReason, setNewReason] = useState('');
   const [adding, setAdding] = useState(false);
@@ -97,7 +97,7 @@ export function BlocklistPanel() {
   async function addManual() {
     if (adding) return;
     const v = newValue.trim();
-    if (!v) { toast.error('请填写要拉黑的邮箱或手机号'); return; }
+    if (!v) { toast.error('请填写要拉黑的联系方式或域名'); return; }
     setAdding(true);
     console.log('[Blocklist] 手动添加', { newType, v });
     try {
@@ -127,15 +127,15 @@ export function BlocklistPanel() {
         </h3>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="flex shrink-0 gap-1">
-            {(['email', 'phone'] as const).map((t) => (
+            {(['email', 'phone', 'email_domain'] as const).map((t) => (
               <button key={t} onClick={() => setNewType(t)}
                 className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs transition-colors ${newType === t ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
-                {t === 'email' ? <Mail size={12} /> : <Phone size={12} />} {t === 'email' ? '邮箱' : '手机号'}
+                {t !== 'phone' ? <Mail size={12} /> : <Phone size={12} />} {t === 'email_domain' ? '邮箱域名' : t === 'email' ? '邮箱' : '手机号'}
               </button>
             ))}
           </div>
           <input value={newValue} onChange={(e) => setNewValue(e.target.value)}
-            placeholder={newType === 'email' ? '要拉黑的邮箱' : '要拉黑的手机号'}
+            placeholder={newType === 'email_domain' ? '例如 example.com' : newType === 'email' ? '要拉黑的邮箱' : '要拉黑的手机号'}
             className="min-w-0 flex-1 rounded-lg border border-border bg-input px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
           <input value={newReason} onChange={(e) => setNewReason(e.target.value)}
             placeholder="原因（可选，默认「多次下单未支付」）"
@@ -146,7 +146,7 @@ export function BlocklistPanel() {
           </button>
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          拉黑后该邮箱/手机号将无法新建订单；已在途订单不受影响，仍可正常付款与取卡密。如需限制特定来源地址，可使用上方的 IP 黑名单。
+          域名规则覆盖该域名及其子域名。命中黑名单将无法新建订单；已在途订单不受影响，仍可正常付款与取卡密。如需限制特定来源地址，可使用上方的 IP 黑名单。
         </p>
       </section>
 
@@ -225,7 +225,7 @@ export function BlocklistPanel() {
                   <div className="min-w-0">
                     <p className="truncate font-mono text-xs text-foreground">{b.raw_value || b.contact_value}</p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {b.contact_type === 'email' ? '邮箱' : '手机号'} · {b.reason || '未填原因'} · {fmtTime(b.created_at)}
+                      {b.contact_type === 'email_domain' ? '邮箱域名' : b.contact_type === 'email' ? '邮箱' : '手机号'} · {b.reason || '未填原因'} · {fmtTime(b.created_at)}
                     </p>
                   </div>
                   <ConfirmButton

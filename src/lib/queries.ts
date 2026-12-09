@@ -269,7 +269,7 @@ async function callBlockRpc(fn: 'customer_block' | 'customer_unblock', args: Rec
 }
 
 /** 手动拉黑某个联系方式（邮箱/手机号），服务端自动归一化并去重 */
-export async function blockCustomer(contactType: 'email' | 'phone', contactValue: string, reason?: string): Promise<BlockRpcResult> {
+export async function blockCustomer(contactType: 'email' | 'phone' | 'email_domain', contactValue: string, reason?: string): Promise<BlockRpcResult> {
   return callBlockRpc('customer_block', { _contact_type: contactType, _contact_value: contactValue, _reason: reason ?? null });
 }
 

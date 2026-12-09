@@ -114,7 +114,7 @@ export interface CardSecretRow { id: string; product_id: string; code: string; n
 /** 客户黑名单行（public.blocked_customers）。contact_value 为归一化值，raw_value 仅展示用 */
 export interface BlockedCustomer {
   id: string;
-  contact_type: 'email' | 'phone';
+  contact_type: 'email' | 'phone' | 'email_domain';
   contact_value: string;
   raw_value: string | null;
   reason: string | null;
