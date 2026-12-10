@@ -14,6 +14,8 @@
   "previews": {},
   "keep_vars": true,
   "vars": { "ZPAY_ENABLED": "true", "USDT_ENABLED": "true" },
+  "ai": { "binding": "AI" },
+  "ratelimits": [{ "name": "CHAT_LIMIT", "namespace_id": "83041", "simple": { "limit": 8, "period": 60 } }],
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker/index.js"
 }

@@ -1,3 +1,4 @@
+import { answerStoreQuestion } from "./store-assistant.js";
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
@@ -270,6 +271,18 @@ export default {
       : new Response("当前访问已被限制",{status:403,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
     }
    }catch{return json({message:"访问校验暂时不可用，请稍后重试"},503);}
+  }
+  if(path==="/api/zpay/assistant"){
+   if(request.method!=="POST")return json({message:"请求方式无效"},405);
+   if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
+   try {
+    const body=await readBody(request,4096);
+    const question=typeof body?.question==="string"?body.question.trim():"";
+    if(!question || question.length>600)return json({message:"请输入 1 至 600 字的问题"},400);
+    const quota=await env.CHAT_LIMIT.limit({key:request.headers.get("CF-Connecting-IP") || "unknown"});
+    if(!quota.success)return json({message:"咨询过于频繁，请稍后再试"},429);
+    return json({answer:await answerStoreQuestion(env,question,SUPABASE_URL,PUBLIC_KEY,readJson)},200);
+   }catch{return json({message:"AI 客服暂时未能回复，可稍后重试或联系人工客服"},503);}
   }
   if(path==="/api/zpay/site-access")return json({ok:true},200);
   if(path.startsWith("/api/zpay/storefront/"))return storefrontPublic(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson);

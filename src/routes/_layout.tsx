@@ -1,3 +1,4 @@
+import { StoreHelp } from '@/components/StoreHelp';
 import { useEffect, useState } from 'react';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { purchaseDevice } from '@/lib/device-fingerprint';
@@ -46,6 +47,7 @@ function StoreLayout() {
       <SiteHeader />
       <Outlet />
       <SiteFooter />
+      <StoreHelp />
       <AnnouncementDialog />
     </div>
   );
