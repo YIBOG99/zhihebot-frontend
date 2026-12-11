@@ -17,6 +17,7 @@ import type { Category, Product, ProductDraft } from '@/lib/types';
 const PAYMENT_OPTIONS = [
   { value: 'alipay', label: '支付宝1' },
   { value: 'alipay_qr', label: '支付宝2' },
+  { value: 'alipay5', label: '支付宝 5' },
   { value: 'alipay_backup', label: '支付宝（备用）' },
   { value: 'wechat', label: '微信支付' },
   { value: 'usdt', label: 'USDT（Polygon / TRON）' },

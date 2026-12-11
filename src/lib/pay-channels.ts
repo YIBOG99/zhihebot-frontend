@@ -3,7 +3,7 @@
 import type { CheckoutChannelRules, PaymentChannels } from '@/lib/types';
 import { isAlipayPayLink } from '@/lib/alipay-deeplink';
 
-export type PayChannel = 'alipay_backup' | 'balance' | 'alipay' | 'wechat' | 'wechat_backup' | 'alipay_qr' | 'alipay_manual' | 'usdt';
+export type PayChannel = 'alipay5' | 'alipay_backup' | 'balance' | 'alipay' | 'wechat' | 'wechat_backup' | 'alipay_qr' | 'alipay_manual' | 'usdt';
 
 /** 静态收款类通道的独立收银页路径（URL 只带 order + amount，页面自行回读时限） */
 export const CASHIER_PATH: Partial<Record<PayChannel, string>> = {
@@ -73,6 +73,9 @@ export const PAY_CHANNELS: ChannelMeta[] = [
     desc: '进入支付宝收款页按金额转账并备注订单号，店主核账后发卡（通常需数分钟至数小时）。',
   },
   {
+    id: 'alipay5', label: '支付宝 5', badge: '自动核账', icon: 'qrcode', tone: 'info', hasFee: true, desc: '前往易支付收银台付款。',
+  },
+  {
     id: 'alipay_backup', label: '支付宝（备用）', badge: '自动核账', icon: 'qrcode', tone: 'info',
     hasFee: true, desc: '前往景诺彩虹易支付收银台，到账后自动核账。',
   },
@@ -124,7 +127,7 @@ export function isPaymentVisible(id: PaymentVisibilityKey, rules: CheckoutChanne
  */
 export function toChannelId(raw: string): PayChannel {
   const v = (raw ?? '').trim().toLowerCase();
-  if (v === 'alipay_backup' || v === 'wechat_backup') return v;
+  if (v === 'alipay5' || v === 'alipay_backup' || v === 'wechat_backup') return v;
   if (v === 'balance') return 'balance';
   if (v === 'alipay' || v === 'alipay_online') return 'alipay';
   if (v === 'wechat' || v === 'weixin') return 'wechat';
@@ -136,6 +139,7 @@ export function toChannelId(raw: string): PayChannel {
 /** 该通道当前是否可用（静态收款类看店主是否配置了码/地址；在线通道由出码结果决定；余额恒可用，不足时由按钮置灰表达） */
 export function isChannelConfigured(id: PayChannel, payment?: PaymentChannels): boolean {
   switch (id) {
+    case 'alipay5':
     case 'alipay_backup':
     case 'balance': return true;
     case 'wechat_backup': return /^https:\/\/\S+$/.test(payment?.wechat_backup?.qr_url ?? '');
@@ -180,7 +184,7 @@ export function feeSuffixOf(id: PayChannel, rate: number): string {
  * 商品详情页的「支持支付方式」区块已按用户要求删除，此处仅供后台/其他只读场景使用。
  */
 export const PAYMENT_LABEL: Record<string, string> = {
-  alipay_backup: '支付宝（备用）',
+  alipay5: '支付宝 5', alipay_backup: '支付宝（备用）',
   zpay_alipay1: '支付宝1',
   zpay_alipay2: '支付宝2',
   wechat_backup: '微信支付（备用）',

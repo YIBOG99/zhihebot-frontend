@@ -179,7 +179,7 @@ export function CustomerRelationsPanel() {
 }
 
 const paymentStates: Record<string, string> = { created: '待核账', paid: '已核验 · 待交付', settled: '已处理', review: '需人工复核' };
-const paymentNames: Record<string, string> = { alipay_backup: '支付宝（备用）', alipay1: '支付宝 1', alipay2: '支付宝 2', wechat: '微信支付', balance: '余额支付' };
+const paymentNames: Record<string, string> = { alipay5: '支付宝 5', alipay_backup: '支付宝（备用）', alipay1: '支付宝 1', alipay2: '支付宝 2', wechat: '微信支付', balance: '余额支付' };
 
 export function ReconciliationPanel() {
   const [filter, setFilter] = useState('');

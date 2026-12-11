@@ -263,7 +263,7 @@ export interface WalletTx {
   id: string; kind: 'recharge' | 'spend' | 'unfreeze' | 'refund' | 'admin_adjust';
   amount: number; balance_after: number; order_id: string | null; note: string | null; created_at: string;
 }
-export type CheckoutChannel = 'alipay_backup' | 'alipay' | 'alipay_qr' | 'wechat';
+export type CheckoutChannel = 'alipay5' | 'alipay_backup' | 'alipay' | 'alipay_qr' | 'wechat';
 export type CheckoutChannelRules = Partial<Record<import('./pay-channels').PaymentVisibilityKey, { enabled: boolean; rate: number }>>;
 export interface SiteSettings { home_metrics?: { stock_status?: string; horizon_motion?: boolean }; checkout_channels?: CheckoutChannelRules; brand: Record<string, string>; contact: Record<string, string>; payment: PaymentChannels; seo: Record<string, string>; referral?: Record<string, unknown>; announcement?: AnnouncementConfig; branding?: BrandingConfig; captcha?: CaptchaConfig; billing?: BillingConfig; recommend?: RecommendConfig; }
 export interface DashboardPoint { day: string; visits: number; order_count: number; revenue: number; }

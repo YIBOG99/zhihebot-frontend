@@ -360,7 +360,7 @@ export function CheckoutPage() {
         scrollToTopNow();
         return;
       }
-      if (zpay || c === 'alipay_backup') { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
+      if (zpay || c === 'alipay5' || c === 'alipay_backup') { await openZpay(c, result.orderNo, orderPwHash, Number((result.amount + feeOf(c)).toFixed(2))); return; }
       const r = await switchOrderChannel(result.orderNo, c, orderPwHash);
       console.log('[Checkout] switch channel', { order: result.orderNo, channel: c, ok: r.ok, amount: r.amount, msg: r.message });
       if (!r.ok) { toast.error(r.message); return; }

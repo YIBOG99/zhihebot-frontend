@@ -2,11 +2,13 @@
 import { amountToCents, requestJson, sign } from "./zpay.js";
 
 export const CHPAY_PID = "1486";
+export const isChpay = channel => channel === 'alipay_backup' || channel === 'alipay5';
+export const chpayPid = channel => channel === 'alipay5' ? '1593' : CHPAY_PID;
 const origin = "https://www.chpay.cc";
 
 export async function chpayCheckout(attempt, key, digest) {
   const fields = {
-    pid: CHPAY_PID, type: "alipay", param: "alipay_backup",
+    pid: chpayPid(attempt.channel), type: "alipay", param: attempt.channel ?? "alipay_backup",
     out_trade_no: attempt.provider_order_no,
     name: "智核商店订单 " + attempt.order_id,
     money: (amountToCents(String(attempt.amount)) / 100).toFixed(2),
@@ -18,15 +20,15 @@ export async function chpayCheckout(attempt, key, digest) {
   return { method: "POST", action: origin + "/submit.php", fields };
 }
 
-export function queryChpay(orderNo, key, fetcher = fetch) {
+export function queryChpay(orderNo, key, fetcher = fetch, channel = "alipay_backup") {
   const url = new URL("/api.php", origin);
-  url.search = new URLSearchParams({ act: "order", pid: CHPAY_PID, key, out_trade_no: orderNo });
+  url.search = new URLSearchParams({ act: "order", pid: chpayPid(channel), key, out_trade_no: orderNo });
   return requestJson(url, {}, fetcher);
 }
 
 export function matchesChpay(data, attempt) {
-  if (attempt.channel !== "alipay_backup" || String(data?.code) !== "1" ||
-      String(data.status) !== "1" || String(data.pid) !== CHPAY_PID || data.type !== "alipay" ||
+  if (!isChpay(attempt.channel) || String(data?.code) !== "1" ||
+      String(data.status) !== "1" || String(data.pid) !== chpayPid(attempt.channel) || data.type !== "alipay" ||
       data.out_trade_no !== attempt.provider_order_no || (data.param && data.param !== attempt.channel) ||
       typeof data.trade_no !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(data.trade_no) ||
       (attempt.provider_trade_no && attempt.provider_trade_no !== data.trade_no)) return false;

@@ -26,7 +26,8 @@ export function WalletCard() {
   const { data: wallet, isLoading, isError, refetch } = useMyWallet(true);
   const navigate = useNavigate();
   const primaryEnabled = useZpayEnabled();
-  const zpay = useSiteSettings().data?.checkout_channels?.alipay_backup?.enabled || primaryEnabled;
+  const rules = useSiteSettings().data?.checkout_channels;
+  const zpay = rules?.alipay5?.enabled || rules?.alipay_backup?.enabled || primaryEnabled;
   const [amount, setAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showAll, setShowAll] = useState(false);

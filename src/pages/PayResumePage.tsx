@@ -45,7 +45,7 @@ export function PayResumePage() {
   const canOpenBackup = order && pending && !timedOut && !order.is_recharge && !attempt &&
     isChannelConfigured('wechat_backup', settings?.payment) &&
     (backupBound || (!order.payment_method && isPaymentVisible('wechat_backup', rules)));
-  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat', 'alipay_backup'] : product?.payment_methods ?? [], enabled)
+  const channels = availableCheckoutChannels(PAY_CHANNELS, rules, order?.is_recharge ? ['alipay', 'alipay_qr', 'wechat', 'alipay_backup', 'alipay5'] : product?.payment_methods ?? [], enabled)
     .filter(({ id: channel }) => order?.payment_method !== 'usdt' && (!bound || channel === bound));
   const fee = (channel: CheckoutChannel | 'balance' | 'wechat_backup') => (bound || backupBound) ? Number(order?.channel_fee ?? 0)
     : checkoutChannelFee(Number(order?.amount ?? 0), rules?.[channel]?.rate ?? 0);

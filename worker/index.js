@@ -403,7 +403,7 @@ export default {
     const device=await purchaseDevice(request,env.SUPABASE_SERVICE_ROLE_KEY.trim());
     if(!device)return json({error:"DEVICE_REQUIRED"},400);
     const body=await readBody(request,2048);
-    if(backupStart !== (body?.channel==="alipay_backup"))return json({error:"INVALID_CHANNEL"},400);
+    if(backupStart !== (["alipay_backup","alipay5"].includes(body?.channel)))return json({error:"INVALID_CHANNEL"},400);
     const orderId=typeof body?.orderNo==="string" && body.orderNo.length<=80 ? body.orderNo : null;
     if(await database(env)("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:orderId}))
      return json({error:"ACCESS_BLOCKED"},403);

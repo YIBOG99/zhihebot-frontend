@@ -286,3 +286,16 @@ test('CHPAY distinguishes input, access, credentials and merchant status without
  assert.ok(!JSON.stringify(await result({code:-1,msg:key,key})).includes(key));
  assert.equal((await verifyChpayMerchant(key,async()=>{throw Error('fixture timeout');})).status,502);
 });
+
+test('Alipay 5 binds the signed form and payment evidence to merchant 1593', async () => {
+ const {chpayCheckout,matchesChpay} = await import('./chpay.js');
+ const attempt={channel:'alipay5',order_id:'ZH20261211ABCDEF',provider_order_no:'ZH20261211ABCDEF',amount:'12.34'};
+ const {fields}=await chpayCheckout(attempt,'fixture-1593',md5);
+ assert.equal(fields.pid,'1593');
+ assert.equal(fields.param,'alipay5');
+ assert.ok(await verifySignature(fields,'fixture-1593',md5));
+ const evidence={...fields,status:1,code:1,trade_no:'fixture-trade'};
+ assert.ok(matchesChpay(evidence,attempt));
+ assert.equal(matchesChpay({...evidence,pid:'1486'},attempt),false);
+ assert.equal(matchesChpay({...evidence,money:'12.33'},attempt),false);
+});

@@ -6,9 +6,9 @@ import { supabase } from '@/supabase/client';
 import type { CheckoutChannel, CheckoutChannelRules } from '@/lib/types';
 import { isPaymentVisible, type ChannelMeta, type PayChannel } from '@/lib/pay-channels';
 
-const CHANNELS = { alipay_backup: 'alipay_backup', alipay: 'alipay1', alipay_qr: 'alipay2', wechat: 'wechat' } as const;
+const CHANNELS = { alipay5: 'alipay5', alipay_backup: 'alipay_backup', alipay: 'alipay1', alipay_qr: 'alipay2', wechat: 'wechat' } as const;
 const LOCKED_CHANNELS: Record<string, PayChannel> = {
-  alipay_backup: 'alipay_backup', zpay_alipay1: 'alipay', zpay_alipay2: 'alipay_qr', zpay_wechat: 'wechat',
+  alipay5: 'alipay5', alipay_backup: 'alipay_backup', zpay_alipay1: 'alipay', zpay_alipay2: 'alipay_qr', zpay_wechat: 'wechat',
 };
 
 export function useZpayEnabled() {
@@ -36,7 +36,7 @@ export function lockedZpayChannel(method?: string | null) {
 export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
   if (!zpay) return channels;
   return channels.filter(({ id }) => id === 'balance' || Object.hasOwn(CHANNELS, id)).map(channel => {
-    if (channel.id === 'balance' || channel.id === 'alipay_backup') return channel;
+    if (channel.id === 'balance' || (channel.id === 'alipay5' || channel.id === 'alipay_backup')) return channel;
     return {
       ...channel,
       label: channel.id === 'wechat' ? '微信支付' : channel.label,
@@ -48,7 +48,7 @@ export function checkoutChannels(channels: ChannelMeta[], zpay: boolean) {
 
 export function availableCheckoutChannels(channels: ChannelMeta[], rules: CheckoutChannelRules | undefined, allowed: string[], zpayEnabled = true) {
   return checkoutChannels(channels, true).filter((channel) =>
-    (zpayEnabled || channel.id === 'alipay_backup') && Object.hasOwn(CHANNELS, channel.id) && isPaymentVisible(channel.id, rules) && allowed.includes(channel.id));
+    (zpayEnabled || (channel.id === 'alipay5' || channel.id === 'alipay_backup')) && Object.hasOwn(CHANNELS, channel.id) && isPaymentVisible(channel.id, rules) && allowed.includes(channel.id));
 }
 
 export function checkoutChannelFee(amount: number, rate: number) {
@@ -75,7 +75,7 @@ export function checkoutPaymentAttempt(orderNo: string) {
 export async function openZpay(channel: PayChannel, orderNo: string, passwordHash?: string | null, expectedAmount?: number) {
   if (!Object.hasOwn(CHANNELS, channel)) throw new Error('该支付方式暂不可用');
   const { data } = await supabase.auth.getSession();
-  const response = await fetch(channel === 'alipay_backup' ? '/api/chpay/start' : '/api/zpay/start', {
+  const response = await fetch((channel === 'alipay5' || channel === 'alipay_backup') ? '/api/chpay/start' : '/api/zpay/start', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -104,7 +104,7 @@ export async function openZpay(channel: PayChannel, orderNo: string, passwordHas
   const providerOrder = wechat ? checkout.orderNo : checkout.fields?.out_trade_no;
   const validDestination = wechat
     ? checkout.method === 'GET' && isWechatH5Cashier(checkout.action)
-    : checkout.method === 'POST' && checkout.action === (channel === 'alipay_backup' ? 'https://www.chpay.cc/submit.php' : 'https://zpayz.cn/submit.php');
+    : checkout.method === 'POST' && checkout.action === ((channel === 'alipay5' || channel === 'alipay_backup') ? 'https://www.chpay.cc/submit.php' : 'https://zpayz.cn/submit.php');
   if (!validDestination || typeof providerOrder !== 'string' || !/^(?:[0-9]{32}|ZH[0-9]{8}[A-Z0-9]{6})$/.test(providerOrder)) {
     throw new Error('未能打开支付平台，请稍后重试。');
   }
