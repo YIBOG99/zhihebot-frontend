@@ -484,6 +484,7 @@ export type Database = {
       }
       products: {
         Row: {
+          archived_at: string | null
           badge: string | null
           category_slug: string | null
           commission: Json | null

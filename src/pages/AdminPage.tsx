@@ -927,7 +927,7 @@ function ProductsTab() {
     setLoading(true);
     setErr(null);
     const [{ data, error }, { data: cats, error: categoryError }] = await Promise.all([
-      supabase.from('products').select('*').order('price').order('id'),
+      supabase.from('products').select('*').is('archived_at', null).order('price').order('id'),
       supabase.from('categories').select('*').order('sort_order').order('slug'),
     ]);
     if (error) { console.error('[Admin products] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
@@ -937,6 +937,19 @@ function ProductsTab() {
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
+
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  async function archiveProduct(product: Product) {
+    if (updating) return;
+    setUpdating(product.id);
+    try {
+      const { data, error } = await supabase.rpc('admin_archive_product', { _id: product.id });
+      if (error) { toast.error(error.message); return; }
+      toast.success('已删除并下架「' + product.title + '」' + (data ? '，另有 ' + data + ' 个子规格已下架' : ''));
+      await onSaved();
+    } catch { toast.error('删除结果未确认，请刷新商品列表'); }
+    finally { setUpdating(null); setConfirmDelete(null); }
+  }
 
   async function toggleActive(p: Product) {
     if (updating) return;
@@ -990,6 +1003,15 @@ function ProductsTab() {
                 <p className="mt-0.5 truncate text-xs text-muted-foreground font-mono">{p.id} · ¥{formatYuan(p.price)}</p>
               </div>
             </div>
+            {confirmDelete === p.id ? (
+              <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+                <span>删除并下架？{products.some(child => child.parent_code === p.id) && '子规格将解除关联并下架。'}</span>
+                <button disabled={!!updating} onClick={() => setConfirmDelete(null)} className="px-2">取消</button>
+                <button disabled={!!updating} onClick={() => archiveProduct(p)} className="rounded-lg bg-danger/15 px-3 text-danger">
+                  {updating ? '删除中…' : '确认删除'}
+                </button>
+              </div>
+            ) : (
             <div className="flex shrink-0 items-center gap-2">
               <button onClick={() => setEditing({ draft: toProductDraft(p as unknown as Record<string, unknown>), isNew: false })}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
@@ -999,7 +1021,10 @@ function ProductsTab() {
                 className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${p.is_active ? 'bg-success/15 text-success' : 'bg-muted/20 text-muted-foreground'}`}>
                 {updating === p.id ? '保存中…' : p.is_active ? '在售' : '已下架'}
               </button>
+              <button disabled={!!updating} onClick={() => setConfirmDelete(p.id)} aria-label={'删除 ' + p.title}
+                className="rounded-lg border border-danger/30 px-3 text-xs text-danger">删除</button>
             </div>
+            )}
           </li>
         ))}
         </ul>
