@@ -1,6 +1,6 @@
 import { productDetailSections, readProductDetailBlocks } from '@/lib/product-detail-blocks';
 import { QuantityInput } from '@/components/QuantityInput';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
 import { Link, useParams } from '@tanstack/react-router';
 import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCard, PackageCheck, ArrowRight } from 'lucide-react';
@@ -207,12 +207,23 @@ function PurchaseActions({ productId, quantity, hasDetails }: {
   hasDetails: boolean;
 }) {
   const [accepted, setAccepted] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const checkbox = useRef<HTMLInputElement>(null);
   return (
     <>
       <div className="mt-4 text-sm leading-relaxed text-muted-foreground">
+        {showHint && (
+          <p id="terms-hint" role="alert" className="mb-2 text-sm font-medium text-amber-300">
+            请先勾选下方确认框，同意商品规则和条款后再下单。
+          </p>
+        )}
         <label className="flex cursor-pointer items-start gap-2">
           <input type="checkbox" required autoComplete="off" checked={accepted}
-            onChange={event => setAccepted(event.currentTarget.checked)}
+            ref={checkbox} aria-describedby={showHint ? 'terms-hint' : undefined}
+            onChange={event => {
+              setAccepted(event.currentTarget.checked);
+              setShowHint(false);
+            }}
             className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-primary" />
           <span>我已阅读并同意商品详情中的全部规则和条款</span>
         </label>
@@ -228,7 +239,12 @@ function PurchaseActions({ productId, quantity, hasDetails }: {
           className="btn-sheen inline-flex justify-center items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
           <ShoppingCart size={16} /> 立即下单
         </Link> : (
-          <button type="button" disabled className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground opacity-50">
+          <button type="button" aria-disabled="true"
+            onClick={() => {
+              setShowHint(true);
+              checkbox.current?.focus();
+            }}
+            className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground opacity-50">
             <ShoppingCart size={16} /> 立即下单
           </button>
         )}
