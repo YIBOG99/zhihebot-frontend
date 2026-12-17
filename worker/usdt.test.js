@@ -61,3 +61,29 @@ test("USDT diagnostics report configured addresses and independent provider fail
   });
   assert.deepEqual(outcome,{polygon:true,tron:false,rate:7});
 });
+
+test("wallet rotation validates checksums and preserves the quote destination",async()=>{
+  const {walletHex}=await import("./usdt.js");
+  for(const [network,wallet] of Object.entries(usdtNetworks))
+    assert.equal(await walletHex(network,wallet.recipient),wallet.recipientHex);
+  assert.equal(await walletHex("tron",usdtNetworks.tron.recipient.slice(0,-1)+"1"),null);
+  assert.equal(await walletHex("polygon",usdtNetworks.tron.recipient),null);
+  const old="0xe6049db2f922f382df2f62c2bee07e6c290dd62b";
+  const event=log("polygon");
+  const response=async(_,options)=>{
+    const {method}=JSON.parse(options.body);
+    const result={
+      eth_getTransactionReceipt:{transactionHash:"0x"+txid,status:"0x1",blockNumber:"0x10",blockHash:"0xab",logs:[event]},
+      eth_getBlockByNumber:{number:"0x11"},
+      eth_getBlockByHash:{hash:"0xab",timestamp:String(time/1000)}
+    }[method];
+    return {ok:true,data:{result}};
+  };
+  const quote={network:"polygon",recipient:usdtNetworks.polygon.recipient,amount_units:units,
+    created_at:new Date(time-5000).toISOString(),expires_at:new Date(time+5000).toISOString()};
+  assert.equal(await verifyUsdtTransfer(response,quote,txid),new Date(time).toISOString());
+  quote.recipient=old;
+  assert.equal(await verifyUsdtTransfer(response,quote,txid),null);
+  event.topics[2]=old.slice(2).padStart(64,"0");
+  assert.equal(await verifyUsdtTransfer(response,quote,txid),new Date(time).toISOString());
+});

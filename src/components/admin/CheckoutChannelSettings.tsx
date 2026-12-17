@@ -76,10 +76,11 @@ export function CheckoutChannelSettings() {
             <button type="submit" disabled={saving || !Object.keys(changes).length} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? '保存中…' : '保存支付方式'}</button>
           </form>}
         <details className="rounded-lg border border-border p-3">
-          <summary className="cursor-pointer text-sm">收款地址与通道检测</summary>
-          <div className="mt-3 space-y-3"><UsdtSettingsCard /><ZpayDiagnosticCard /></div>
+          <summary className="cursor-pointer text-sm">ZPAY 通道检测</summary>
+          <div className="mt-3 space-y-3"><ZpayDiagnosticCard /></div>
         </details>
       </section>
+      <UsdtSettingsCard />
       <section className="space-y-3 rounded-xl border border-border bg-card p-5">
         <h2 className="font-semibold">支付宝（备用）</h2>
         <p className="text-sm text-muted-foreground">景诺彩虹易支付 · 商户 1486 · {chpay.isError ? '暂时无法读取配置' : chpay.isLoading ? '正在读取' : chpay.data?.configured ? '已配置密钥' : '待配置密钥'}</p>

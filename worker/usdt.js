@@ -1,12 +1,12 @@
 export const usdtNetworks = {
   polygon: {
-    recipient: "0xe6049db2f922f382df2f62c2bee07e6c290dd62b",
-    recipientHex: "e6049db2f922f382df2f62c2bee07e6c290dd62b",
+    recipient: "0xabd616cb63d86a4904a761343c434c5d41f9cd13",
+    recipientHex: "abd616cb63d86a4904a761343c434c5d41f9cd13",
     contract: "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
   },
   tron: {
-    recipient: "TSgS8ZTxByesTvMFnbWqzD1Pc5DvKkXZ21",
-    recipientHex: "b74e06dbdf8edab59d75513b480e43ef03b1563d",
+    recipient: "TQYdpZKzUCrbGpuPgjrTerKwG5pAbapQtr",
+    recipientHex: "9fe4349d91704f12204a4d747141961e75371e6b",
     contract: "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
     contractBase58: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
   },
@@ -29,8 +29,22 @@ function rpc(readJson,method,params) {
   return chainJson(readJson,polygon,{jsonrpc:"2.0",id:1,method,params}).then(value=>value.result);
 }
 
-export function transfersTo(log,network,units) {
-  const {contract,recipientHex}=usdtNetworks[network];
+export async function walletHex(network,address) {
+  if(typeof address!=="string")return null;
+  if(network==="polygon")return /^0x[0-9a-f]{40}$/i.test(address) && !/^0x0{40}$/i.test(address) ? hex(address) : null;
+  if(network!=="tron" || !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address))return null;
+  let n=0n;
+  for(const char of address)n=n*58n+BigInt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".indexOf(char));
+  const raw=n.toString(16);
+  if(raw.length!==50 || !raw.startsWith("41") || /^410{40}/.test(raw))return null;
+  const payload=Uint8Array.from(raw.slice(0,42).match(/../g),pair=>parseInt(pair,16));
+  const sha=bytes=>crypto.subtle.digest("SHA-256",bytes);
+  const checksum=new Uint8Array(await sha(await sha(payload)));
+  return checksum.slice(0,4).every((v,i)=>v===parseInt(raw.slice(42+2*i,44+2*i),16)) ? raw.slice(2,42) : null;
+}
+
+export function transfersTo(log,network,units,recipientHex=usdtNetworks[network].recipientHex) {
+  const {contract}=usdtNetworks[network];
   const topic=hex(log?.topics?.[2]);
   const amount=hex(log?.data);
   return log?.removed!==true && hex(log?.address)===hex(contract) &&
@@ -39,8 +53,8 @@ export function transfersTo(log,network,units) {
 }
 
 export async function verifyUsdtTransfer(readJson,quote,txid) {
-  const info=usdtNetworks[quote.network];
-  if(!info || quote.recipient!==info.recipient || !txHash.test(txid))return null;
+  const target=await walletHex(quote.network,quote.recipient);
+  if(!target || !txHash.test(txid))return null;
   let mined;
   if(quote.network==="polygon"){
     const [receipt,finalized]=await Promise.all([
@@ -49,14 +63,14 @@ export async function verifyUsdtTransfer(readJson,quote,txid) {
     ]);
     if(!receipt || !finalized || hex(receipt.transactionHash)!==txid || receipt.status!=="0x1" ||
       !receipt.blockNumber || !finalized.number || BigInt(receipt.blockNumber)>BigInt(finalized.number) ||
-      !receipt.logs?.some(log=>transfersTo(log,quote.network,quote.amount_units)))return null;
+      !receipt.logs?.some(log=>transfersTo(log,quote.network,quote.amount_units,target)))return null;
     const block=await rpc(readJson,"eth_getBlockByHash",[receipt.blockHash,false]);
     if(!block || block.hash!==receipt.blockHash || !block.timestamp)return null;
     mined=Number(BigInt(block.timestamp))*1000;
   }else{
     const result=await chainJson(readJson,tron+"/walletsolidity/gettransactioninfobyid",{value:txid});
     if(hex(result?.id)!==txid || result.receipt?.result!=="SUCCESS" ||
-      !result.log?.some(log=>transfersTo(log,quote.network,quote.amount_units)))return null;
+      !result.log?.some(log=>transfersTo(log,quote.network,quote.amount_units,target)))return null;
     mined=Number(result.blockTimeStamp);
   }
   if(!Number.isFinite(mined) || mined<Math.floor(Date.parse(quote.created_at)/1000)*1000 || mined>Date.parse(quote.expires_at))return null;
@@ -85,8 +99,8 @@ export async function recordUsdt(db,readJson,quote,txid) {
   }) : false;
 }
 
-async function recentPayments(readJson,network) {
-  const {recipient,recipientHex,contract,contractBase58}=usdtNetworks[network];
+async function recentPayments(readJson,network,recipient,recipientHex) {
+  const {contract,contractBase58}=usdtNetworks[network];
   if(network==="tron"){
     const params=new URLSearchParams({only_confirmed:"true",only_to:"true",contract_address:contractBase58,limit:"50"});
     const result=await chainJson(readJson,tron+"/v1/accounts/"+recipient+"/transactions/trc20?"+params);
@@ -103,11 +117,15 @@ async function recentPayments(readJson,network) {
 
 export async function sweepUsdt(db,readJson,onPayment) {
   const quotes=await db("rpc/usdt_pending_quotes",{});
-  for(const network of Object.keys(usdtNetworks)){
-    const matching=new Map(quotes.filter(q=>q.network===network).map(q=>[String(q.amount_units),q]));
+  // Pending quotes retain their original destination across wallet rotations.
+  for(const recipient of new Set(quotes.map(q=>q.recipient))){
+    const network=quotes.find(q=>q.recipient===recipient).network;
+    const target=await walletHex(network,recipient);
+    if(!target)continue;
+    const matching=new Map(quotes.filter(q=>q.network===network && q.recipient===recipient).map(q=>[String(q.amount_units),q]));
     if(!matching.size)continue;
     try{
-      for(const [id,units] of await recentPayments(readJson,network)){
+      for(const [id,units] of await recentPayments(readJson,network,recipient,target)){
         const quote=matching.get(units);
         if(quote && txHash.test(id) && await recordUsdt(db,readJson,quote,id)){
           matching.delete(units);

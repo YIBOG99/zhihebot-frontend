@@ -1,6 +1,6 @@
 import { answerStoreQuestion } from "./store-assistant.js";
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
-import { checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
+import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
@@ -230,9 +230,14 @@ async function handleUsdt(request,env,ctx) {
   if(!device || await db("rpc/worker_purchase_blocked",{_ip:clientIp(request),_buyer:buyer,_device:device,_order_id:order}))
     return json({message:"当前设备无法使用此支付方式"},403);
   const args={_order:order,_network:network,_buyer:buyer,_hash:typeof passwordHash==="string"?passwordHash:null,
-    _recipient:usdtNetworks[network].recipient};
+    _recipient:null};
   let quote=await db("rpc/usdt_open_quote",{...args,_rate:null});
-  if(!quote && !txid && readOnly!==true)quote=await db("rpc/usdt_open_quote",{...args,_rate:await usdtRate(env,readJson)});
+  if(!quote && !txid && readOnly!==true){
+    const rate=await usdtRate(env,readJson);
+    const recipient=(await db("rpc/worker_usdt_wallets",{}))[network];
+    if(!await walletHex(network,recipient))throw new Error("INVALID_WALLET");
+    quote=await db("rpc/usdt_open_quote",{...args,_recipient:recipient,_rate:rate});
+  }
   if(!quote)return json({message:"无法为该订单生成或读取 USDT 报价"},409);
   if(txid && !quote.verified_at){
    const confirmed=await recordUsdt(db,readJson,quote,txid);
@@ -292,9 +297,25 @@ export default {
   }
   const operation=/^\/api\/zpay\/customer\/(lookup|cancel|recharge|balance|orders|wechat-backup)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
-  if(path==="/api/zpay/usdt/config")return request.method==="GET"
-   ? json(usdtConfiguration(env))
-   : json({message:"请求方式无效"},405,{Allow:"GET"});
+  if(path==="/api/zpay/usdt/config" || path==="/api/zpay/admin/usdt/wallet"){
+   const write=path.endsWith("/wallet");
+   if(request.method!==(write?"POST":"GET"))return json({message:"请求方式无效"},405);
+   try{
+    const params={};
+    if(write){
+     if(request.headers.get("Origin")!==new URL(request.url).origin || await isAdmin(request)!=="OK")
+      return json({message:"仅管理员可修改"},403);
+     const {network,address,previous}=await request.json();
+     const target=await walletHex(network,address);
+     if(!target || target===usdtNetworks[network].contract.replace(/^0x/,""))
+      return json({message:"地址无效，请核对网络和收款地址"},400);
+     Object.assign(params,{_network:network,_address:address,_previous:previous});
+    }
+    const networks=await database(env)("rpc/worker_usdt_wallets",params);
+    if(!networks)return json({message:"地址已变化，请刷新后重新核对"},409);
+    return json({...usdtConfiguration(env),networks});
+   }catch{return json({message:"暂时无法读写收款地址"},503);}
+  }
   if(path==="/api/zpay/usdt/order")return handleUsdt(request,env,ctx);
   if(path==="/api/zpay/order")return createOrder(request,env,ctx);
   if(path==="/pay/quick"){

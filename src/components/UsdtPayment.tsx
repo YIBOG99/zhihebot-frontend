@@ -38,13 +38,13 @@ export function UsdtPayment({ order, baseAmount, passwordHash, canCreate = true,
   const [busy, setBusy] = useState(false);
   const [txid, setTxid] = useState('');
   const [error, setError] = useState('');
-  const [qr, setQr] = useState('');
+  const [qr, setQr] = useState<{ address: string; url: string }>();
   const recipient = quote?.recipient;
   useEffect(() => {
     if (!recipient) return;
     let active = true;
     void import('qrcode').then(({ default: QRCode }) => QRCode.toDataURL(recipient, { width: 188, margin: 2 }))
-      .then(value => { if (active) setQr(value); }).catch(() => {});
+      .then(value => { if (active) setQr({ address: recipient, url: value }); }).catch(() => {});
     return () => { active = false; };
   }, [recipient]);
   const amount = quote ? (quote.amount_units / 1_000_000).toFixed(6) : '';
@@ -94,7 +94,7 @@ export function UsdtPayment({ order, baseAmount, passwordHash, canCreate = true,
         <p className="break-all text-3xl font-bold tabular-nums text-foreground sm:text-4xl">{amount} <span className="text-xl">USDT</span></p>
         {!stopped && <button type="button" className="text-sm text-primary" onClick={() => void copy(amount)}>复制金额</button>}
       </div>
-      {qr && !stopped && <img src={qr} width={188} height={188} className="rounded-lg" alt={usdtNetworkNames[quote.network] + ' USDT 收款地址二维码'} />}
+      {qr && qr.address === recipient && !stopped && <img src={qr.url} width={188} height={188} className="rounded-lg" alt={usdtNetworkNames[quote.network] + ' USDT 收款地址二维码'} />}
       <div className="space-y-1 text-sm"><span className="text-muted-foreground">收款地址</span>
         <p className="select-all break-all font-mono">{quote.recipient}</p>
         {!stopped && <button type="button" className="text-primary" onClick={() => void copy(quote.recipient)}>复制地址</button>}
