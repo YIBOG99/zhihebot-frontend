@@ -1,3 +1,4 @@
+import { productDetailSections, readProductDetailBlocks } from '@/lib/product-detail-blocks';
 import { QuantityInput } from '@/components/QuantityInput';
 import { useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
@@ -37,6 +38,7 @@ export function ProductDetailPage() {
   const title = productFamilyTitle(product.title, groupTitles ?? variants.slice()
     .sort((left, right) => Number(right.id === groupId) - Number(left.id === groupId))
     .map((variant) => variant.title));
+  const details = productDetailSections.flatMap(([section]) => readProductDetailBlocks(product, section));
   const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
 
   const category = categories.find((c) => c.slug === product.category_slug);
@@ -123,20 +125,12 @@ export function ProductDetailPage() {
               <span className="text-muted-foreground">商品小计</span>
               <strong className="experience-accent text-xl">¥{formatYuan(Number(product.price) * quantity)}</strong>
             </div>
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <Link preload="intent" to="/checkout/$id" params={{ id: product.id }} search={{ qty: quantity }}
-                className="btn-sheen inline-flex justify-center items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
-                <ShoppingCart size={16} /> 立即下单
-              </Link>
-              <Link to="/orders/lookup"
-                className="inline-flex justify-center items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
-                查询订单
-              </Link>
-            </div>
+            <PurchaseActions key={JSON.stringify([product.id, details, product.faq])}
+              productId={product.id} quantity={quantity} hasDetails={details.length > 0 || !!product.faq?.length} />
 
             </section>
 
-            <div className="product-clauses mt-5">
+            <div id="product-terms" tabIndex={-1} className="product-clauses mt-5 scroll-mt-24">
               <ClauseBlocks product={product} />
               {product.faq?.length > 0 && (
                 <section className="mt-5 space-y-2">
@@ -205,5 +199,44 @@ function OrderFlowPanel() {
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">请在提交前核对商品说明；实际交付时间与售后范围以商品详情和订单状态为准。</p>
       </div>
     </section>
+  );
+}
+function PurchaseActions({ productId, quantity, hasDetails }: {
+  productId: string;
+  quantity: number;
+  hasDetails: boolean;
+}) {
+  const [accepted, setAccepted] = useState(false);
+  return (
+    <>
+      <div className="mt-4 text-sm leading-relaxed text-muted-foreground">
+        <label className="flex cursor-pointer items-start gap-2">
+          <input type="checkbox" required autoComplete="off" checked={accepted}
+            onChange={event => setAccepted(event.currentTarget.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-primary" />
+          <span>我已阅读并同意商品详情中的全部规则和条款</span>
+        </label>
+        {hasDetails && (
+          <button type="button" className="ml-7 py-1 text-primary underline underline-offset-4"
+            onClick={() => document.getElementById('product-terms')?.scrollIntoView({ block: 'start' })}>
+            查看商品详情
+          </button>
+        )}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {accepted ? <Link preload="intent" to="/checkout/$id" params={{ id: productId }} search={{ qty: quantity }}
+          className="btn-sheen inline-flex justify-center items-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:shadow-primary/40 active:scale-[0.98]">
+          <ShoppingCart size={16} /> 立即下单
+        </Link> : (
+          <button type="button" disabled className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground opacity-50">
+            <ShoppingCart size={16} /> 立即下单
+          </button>
+        )}
+        <Link to="/orders/lookup"
+          className="inline-flex justify-center items-center gap-2 rounded-xl border border-border px-6 py-3.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
+          查询订单
+        </Link>
+      </div>
+    </>
   );
 }
