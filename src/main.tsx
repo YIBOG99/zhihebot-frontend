@@ -7,6 +7,7 @@ import { initRevealEngine } from "./lib/reveal-engine";
 import "./styles.css";
 import "./store-experience.css";
 import "./mobile-popup-compact.css";
+import "./daylight.css";
 
 // 全局滚动渐入引擎：业务元素只需加 class="reveal"（详见 lib/reveal-engine.ts），勿删
 initRevealEngine();

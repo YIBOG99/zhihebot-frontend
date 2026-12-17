@@ -1,3 +1,4 @@
+import { useDaylight } from '@/lib/store-theme';
 import { StoreHelp } from '@/components/StoreHelp';
 import { useEffect, useState } from 'react';
 import { useAuthSession } from '@/hooks/use-auth-session';
@@ -13,6 +14,7 @@ export const Route = createFileRoute('/_layout')({
 });
 
 function StoreLayout() {
+  const day = useDaylight();
   const {user, loading} = useAuthSession();
   const identity = user?.id ?? 'guest';
   const [check, setCheck] = useState({identity:'', status:0});
@@ -34,7 +36,7 @@ function StoreLayout() {
     return () => {controller.abort();window.removeEventListener('focus',verify);};
   }, [identity,loading]);
   if (loading || check.identity !== identity) return (
-    <div className="storefront-shell min-h-screen" aria-busy="true" aria-label="智核商店">
+    <div data-theme={day ? "day" : undefined} className="storefront-shell min-h-screen" aria-busy="true" aria-label="智核商店">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8" aria-hidden="true">
         <img src="/brand-shop-192.webp" width="42" height="42" alt="" className="rounded-full" />
         <span className="text-lg font-bold">智核商店</span>
@@ -43,7 +45,7 @@ function StoreLayout() {
   );
   if (check.status !== 200) return <main className="p-6">{check.status === 403 ? '当前访问已被限制' : '访问校验暂时不可用，请刷新重试'}</main>;
   return (
-    <div className="storefront-shell min-h-screen">
+    <div data-theme={day ? "day" : undefined} className="storefront-shell min-h-screen">
       <SiteHeader />
       <Outlet />
       <SiteFooter />

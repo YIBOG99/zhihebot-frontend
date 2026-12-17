@@ -54,6 +54,8 @@ type StoreDatabase = Database & {
       };
     };
     Functions: {
+      read_store_theme: { Args: Record<never, never>; Returns: { mode: "day" | "night" | "auto"; start: string; end: string; now: number } };
+      save_store_theme: { Args: { _mode: string; _start: string; _end: string; _password: string }; Returns: string };
       admin_site_block: { Args: { _order: string; _action: string }; Returns: number };
       admin_site_block_list: { Args: Record<string, never>; Returns: {order_id:string; identifiers:number}[] };
       admin_archive_product: { Args: { _id: string }; Returns: number };

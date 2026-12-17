@@ -1,3 +1,4 @@
+import { ThemeSettings } from '@/components/admin/ThemeSettings';
 import { productCover, productCoverSet, recoverProductCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
@@ -1274,6 +1275,7 @@ function SettingsTab() {
   return (
     <div className="space-y-6">
       {/* 全站品牌与 LOGO（置顶，换一次全站同步） */}
+      <ThemeSettings />
       <BrandConfigCard />
       <HomeStockSettings />
 

@@ -1,0 +1,106 @@
+/* Daylight is scoped to the public layout, including its dialogs. */
+.storefront-shell[data-theme="day"] {
+  color-scheme: light;
+  --background:#f4f7ff;
+  --surface:#fff;
+  --surface-2:#edf3fc;
+  --surface-3:#e1e9fa;
+  --card:#ffffffed;
+  --card-solid:#fff;
+  --popover:#fff;
+  --input:#fff;
+  --border:#cfdaee;
+  --foreground:#17264a;
+  --card-foreground:var(--foreground);
+  --popover-foreground:var(--foreground);
+  --muted:#586889;
+  --muted-foreground:#506184;
+  --primary:#5141c9;
+  --primary-hover:#382ba4;
+  --primary-foreground:#fff;
+  --secondary:#e6edff;
+  --secondary-foreground:#263763;
+  --neon-cyan:#006e93;
+  --neon-violet:#6241be;
+  --ring:#5952ce;
+  --accent:#5743c7;
+  --success:#007657;
+  --warning:#925106;
+  --danger:#b62041;
+  --info:#145fab;
+  --experience-panel:linear-gradient(145deg,#fff,#f8fbff);
+  --experience-edge:linear-gradient(130deg,#b2d7f2,#dbe3f5,#cec4f3);
+  --experience-ink:linear-gradient(105deg,#036e9b,#4943c7 58%,#9037a1);
+  --experience-secondary:linear-gradient(100deg,#154b84,#524499);
+  --experience-action:linear-gradient(112deg,#305acb,#633bc3);
+  color:var(--foreground);
+  background:var(--background);
+
+  & .quantum-home, & > .min-h-screen.bg-background, & .account-glass {
+    background:radial-gradient(ellipse at 90% 2rem,#e7e5ff,transparent 36rem),var(--background) !important;
+  }
+  & .quantum-home .quantum-hero {
+    background:radial-gradient(ellipse at 80% 20%,#d2ccff,transparent 55%),
+      radial-gradient(ellipse at 0 30%,#cceeff,transparent 60%),linear-gradient(#f7faff,#edf2ff) !important;
+  }
+  & .horizon-scene { filter:invert(1) hue-rotate(175deg) saturate(1.5); mix-blend-mode:multiply; }
+  & .home-glitch-line-accent .home-glitch-core, & .hero-gradient-text {
+    background:var(--experience-ink) text !important;
+    color:transparent !important;
+  }
+  & .store-header {
+    background:#f8fbffed !important;
+    border-bottom:1px solid #d3def3 !important;
+    box-shadow:0 5px 24px #35578f0a !important;
+  }
+  & :is(.store-footer,.store-mobile-menu,.store-chat,.notice-refraction,.announcement-header,.announcement-footer) {
+    background:#f8faff !important; color:var(--foreground); border-color:var(--border);
+  }
+  & :is(.product-card,.guide-card,.experience-panel,.experience-surface,.glow-frame,.order-query,.order-receipt,.invite-panel,.home-stats,.catalog-controls,.store-help-tools button,.zone-links a) {
+    background:var(--experience-panel) !important;
+    color:var(--foreground) !important;
+    border:1px solid var(--border) !important;
+    box-shadow:0 8px 26px #344f8c0c,0 2px 5px #203a7506 !important;
+  }
+  & :is(.nav-pill,.mobile-nav-pill,.footer-directory a,.footer-directory summary,.product-card-heading h3,.zone-copy > span,.prose-dark,.announcement-body,.clause-title,.home-glitch-line:not(.home-glitch-line-accent)) {
+    color:var(--foreground) !important; text-shadow:none;
+  }
+  & :is(.home-stat dt,.zone-copy small,.product-card-availability,.catalog-search,.store-footer p,.store-chat a) {color:var(--muted-foreground) !important}
+  & :is(.home-stat dd,.experience-accent,.price-tag,.order-amount,.zone-links svg,.experience-title,.invite-panel strong,.hero-kicker svg) {
+    color:var(--primary) !important; -webkit-text-fill-color:currentColor; background-image:none; text-shadow:none;
+  }
+  & :is(.store-lookup-link,.hero-kicker,.home-secondary-btn,.experience-quiet,.category-chip,.spec-chip,.checkout-channel,.category-switcher a,.announcement-channel,.announcement-note,.announcement-close,.store-chat-log p,.product-price-box,.product-stepper,.clause-block,.catalog-controls select,.store-mobile-menu > :last-child :is(a,button)) {
+    background:#f0f5ff !important; color:#243660 !important; border-color:var(--border) !important; box-shadow:none;
+  }
+  & :is(.spec-chip,.category-switcher a,.nav-pill,.mobile-nav-pill)[aria-current=page], & :is(.product-card,.checkout-channel,.zone-links a):hover {
+    background:#e7e8ff !important; border-color:#8c88db !important; color:#352ca8 !important;
+  }
+  & :is(.home-primary-btn,.experience-primary,.quantum-notice-confirm,.bg-primary) {
+    background:var(--experience-action) !important; color:white !important; box-shadow:0 5px 14px #4538b827;
+  }
+  & .home-stat {background:transparent !important;border-color:var(--border) !important}
+  & .product-card-pricing {border-color:var(--border)}
+  & .stock-badge.many {color:#00644e;background:#dcf6ef}
+  & :is(.text-warning,.text-amber-300,.text-yellow-300,.stock-badge.few,.stock-badge.some) {color:var(--warning)}
+  & :is(.text-purple-300,.text-violet-300,.text-indigo-300,.text-sky-300,.text-cyan-300) {color:var(--primary)}
+  & :is(input,select,textarea) {color:var(--foreground);color-scheme:light}
+  & input::placeholder {color:#657699}
+  & :focus-visible {outline:2px solid var(--ring);outline-offset:3px}
+}
+
+.storefront-shell[data-theme="day"] {
+  & .store-header[data-scrolled=true]::before { background:none }
+  & .home-hero-copy h1 {text-shadow:none}
+  & :is(.zone-links svg,.order-flow-icon,.announcement-tile,.announcement-qr,.order-intro-icon) {background:#e4eaff !important;color:var(--primary) !important}
+  & :is(.experience-field input,.delivery-panel,.order-flow-panel,.order-flow-step,.order-query-empty,.order-receipt-header,.order-receipt-meta,.announcement-body) {
+    background:#fff !important; color:var(--foreground); border-color:var(--border);
+  }
+  & :is(.order-progress,.order-flow-kicker,.quantum-notice-title,.announcement-channel-action,.order-flow-panel .text-white,.product-stepper button,.product-stepper input) {color:var(--primary) !important;text-shadow:none}
+  & .experience-alert {color:var(--danger)}
+  @media (max-width: 767px) {
+    & .quantum-home .horizon-scene {top:-2rem}
+  }
+  @media (min-width: 1024px) {
+    & .home-hero-copy h1 {font-size:clamp(2.8rem,5vw,4rem)}
+  }
+}
