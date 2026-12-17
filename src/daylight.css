@@ -174,6 +174,12 @@
     backdrop-filter:blur(16px);
   }
   & .store-header[data-scrolled=true]::before {display:none}
+  & .store-mobile-menu > :last-child :is(a,button) {
+    background:transparent;
+    box-shadow:none;
+    color:#243660;
+  }
+  & .store-mobile-menu > :last-child :is(a,button):active {color:var(--primary)}
   & :is(.store-footer,.store-mobile-menu,.store-chat,.notice-refraction) {
     background:linear-gradient(135deg,#deeefc,#dadff8 70%,#dcd6f7);
     color:var(--foreground);
@@ -237,7 +243,7 @@
   & .catalog-controls select {background:#f1f4ff; border-color:var(--border)}
 
   /* Product, checkout, account and help */
-  & :is(.store-lookup-link,.home-secondary-btn,.experience-quiet,.category-chip,.spec-chip,.checkout-channel,.category-switcher a,.announcement-channel,.announcement-note,.announcement-close,.store-chat-log p,.product-stepper,.clause-block,.order-flow-step,.store-mobile-menu > :last-child :is(a,button)) {
+  & :is(.store-lookup-link,.home-secondary-btn,.experience-quiet,.category-chip,.spec-chip,.checkout-channel,.category-switcher a,.announcement-channel,.announcement-note,.announcement-close,.store-chat-log p,.product-stepper,.clause-block,.order-flow-step) {
     background:#f1f6ffad; color:#243660; border-color:#8398c26b; box-shadow:inset 0 1px #ffffff91;
   }
   & :is(.product-price-box,.invite-panel,.order-receipt-header,.account-toolbar,.order-query-empty) {
