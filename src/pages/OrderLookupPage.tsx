@@ -1,7 +1,7 @@
 import { UsdtPayment, useUsdtEnabled } from '@/components/UsdtPayment';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { Search, Loader2, KeyRound, AlertCircle, ArrowUpRight, Clipboard, PackageCheck, Activity, MessagesSquare } from 'lucide-react';
+import { Search, Loader2, KeyRound, Headset, AlertCircle, ArrowUpRight, Clipboard, PackageCheck, Activity, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { customerOperation } from '@/lib/customer-operation';
 import { OrderDelivery } from '@/components/OrderDelivery';
@@ -139,6 +139,16 @@ export function OrderLookupPage() {
             <span className="order-intro-icon"><KeyRound size={21} /></span>
             <h1>自助查单<span className="experience-accent">与取货</span></h1>
             <p>使用下单资料验证订单，查看付款、交付与商家留言。</p>
+          </div>
+
+          <div role="note" aria-label="温馨提示" className="mb-4 rounded-xl border border-neon-cyan/25 bg-neon-cyan/5 px-4 py-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Headset size={16} aria-hidden="true" className="shrink-0 text-neon-cyan" />
+              <span>QQ 群客服每日 <strong className="whitespace-nowrap tabular-nums text-neon-cyan">10:00–00:00</strong> 在线</span>
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              如果暂时没收到回复，请别着急。客服上线后会尽快处理您的留言。
+            </p>
           </div>
 
           <form onSubmit={handleSearch} className="experience-panel order-query" aria-busy={loading}>
