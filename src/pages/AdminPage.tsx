@@ -407,9 +407,11 @@ function OrdersTab() {
       since.setUTCHours(0, 0, 0, 0);
       q = q.gte('created_at', new Date(since.getTime() - offset).toISOString());
     }
-    const kw = keyword.normalize('NFKC').trim();
+    const kw = keyword.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (kw) {
-      if (/^[0-9]{32}$/.test(kw)) {
+      if (kw.includes('@')) {
+        q = q.ilike('contact_email', orderContains(kw.replace(/\s/g, '')));
+      } else if (/^[0-9]{32}$/.test(kw)) {
         const { data: payment, error } = await supabase.from('zpay_transactions')
           .select('order_id').eq('provider_order_no', kw).maybeSingle();
         if (version !== loadVersion.current) return;
@@ -422,12 +424,27 @@ function OrdersTab() {
     const { data, error } = await q;
     if (version !== loadVersion.current) return;
     if (error && background) return;
+    if (!error && !data?.length && !background) {
+      // An expired session or a restrictive RLS policy can also return an empty list.
+      const { data: { session } } = await supabase.auth.getSession();
+      const access = session && await supabase.rpc('has_role', { _user_id: session.user.id, _role: 'admin' });
+      if (version !== loadVersion.current) return;
+      if (!access?.data) {
+        setErr('无法确认管理员权限，请重新登录后台后再查询。');
+        setOrders([]);
+        setLoading(false);
+        return;
+      }
+    }
     if (error) { console.error('[Admin orders] load failed:', error.code, error.message); setErr(`${error.code ?? ''} ${error.message}`); }
-    else console.log('[Admin orders] loaded rows =', data?.length ?? 0);
+    else setErr(null);
     setOrders((data ?? []) as unknown as OrderRow[]);
     setLoading(false);
   }
-  useEffect(() => { void load(); }, [filter, range]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), search.trim() ? 350 : 0);
+    return () => window.clearTimeout(timer);
+  }, [filter, range, search]);
   useEffect(() => {
     if (search.trim() || acting || loading) return;
     const timer = window.setInterval(() => {
@@ -577,11 +594,8 @@ function OrdersTab() {
           <form role="search" onSubmit={event => { event.preventDefault(); void load(); }} className="flex min-w-0 items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input value={search} onChange={(e) => {
-                  const next = e.target.value;
-                  setSearch(next);
-                  if (search.trim() && !next.trim()) void load(false, '');
-                }}
+              <input value={search} onChange={e => setSearch(e.target.value)}
+                autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 type="search" enterKeyHint="search"
                 aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
                 className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
