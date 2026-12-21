@@ -1,3 +1,4 @@
+import { adminOrderFilter, orderContains } from '@/lib/admin-order-search';
 import { ThemeSettings } from '@/components/admin/ThemeSettings';
 import { productCover, productCoverSet, recoverProductCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
@@ -370,8 +371,7 @@ function OrdersTab() {
     try {
       // 服务端按原始列匹配会漏掉大小写不同的邮箱，故取回后在前端按归一化值过滤
       const col = t.type === 'email' ? 'contact_email' : 'contact_phone';
-      const like = `%${t.value.replace(/[%_]/g, '')}%`;
-      const r = await supabase.from('orders').select('*').or(`${col}.ilike.${like}`).order('created_at', { ascending: false }).limit(200);
+      const r = await supabase.from('orders').select('*').ilike(col, orderContains(t.value)).order('created_at', { ascending: false }).limit(200);
       if (r.error) {
         console.error('[Admin orders] history load failed:', r.error.code, r.error.message);
         setHistoryErr(`${r.error.code ?? ''} ${r.error.message}`.trim());
@@ -391,7 +391,7 @@ function OrdersTab() {
     }
   }
 
-  async function load(background = false) {
+  async function load(background = false, keyword = search) {
     const version = ++loadVersion.current;
     if (!background) {
       setLoading(true);
@@ -402,14 +402,13 @@ function OrdersTab() {
     if (range !== 'all') {
       const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
       // UTC+8 日历日零点
-      const since = new Date(Date.now() - (days - 1) * 86400_000);
-      since.setUTCHours(since.getUTCHours() + 8, 0, 0, 0);
-      const shifted = new Date(since.getTime() - 8 * 3600_000).toISOString();
-      q = q.gte('created_at', shifted);
+      const offset = 8 * 3600_000;
+      const since = new Date(Date.now() + offset - (days - 1) * 86400_000);
+      since.setUTCHours(0, 0, 0, 0);
+      q = q.gte('created_at', new Date(since.getTime() - offset).toISOString());
     }
-    const kw = search.trim();
+    const kw = keyword.normalize('NFKC').trim();
     if (kw) {
-      const like = `%${kw.replace(/[%,_()."\\]/g, '')}%`;
       if (/^[0-9]{32}$/.test(kw)) {
         const { data: payment, error } = await supabase.from('zpay_transactions')
           .select('order_id').eq('provider_order_no', kw).maybeSingle();
@@ -417,7 +416,7 @@ function OrdersTab() {
         if (error) { setErr(error.message); setOrders([]); setLoading(false); return; }
         q = q.eq('id', payment?.order_id ?? kw);
       } else {
-        q = q.or(`id.ilike.${like},contact_email.ilike.${like},contact_phone.ilike.${like}`);
+        q = q.or(adminOrderFilter(kw));
       }
     }
     const { data, error } = await q;
@@ -578,7 +577,11 @@ function OrdersTab() {
           <form role="search" onSubmit={event => { event.preventDefault(); void load(); }} className="flex min-w-0 items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)}
+              <input value={search} onChange={(e) => {
+                  const next = e.target.value;
+                  setSearch(next);
+                  if (search.trim() && !next.trim()) void load(false, '');
+                }}
                 type="search" enterKeyHint="search"
                 aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
                 className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
