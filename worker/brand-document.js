@@ -42,7 +42,7 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
   const home = new URL(request.url).pathname === "/";
   const rewriter = new HTMLRewriter();
   if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
-  return rewriter.on("head",{element(element){
+  const response = rewriter.on("head",{element(element){
     let tags = home ? '<link rel="preload" as="image" href="/visuals/event-horizon.webp">' : '';
     if (brand) {
       const logo = escapeAttribute(brand.logo);
@@ -52,4 +52,8 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     }
     element.prepend(tags,{html:true});
   }}).transform(asset);
+  if (/^\/admin\/?$/.test(new URL(request.url).pathname)) {
+    response.headers.set("Cache-Control", "private, no-store");
+  }
+  return response;
 }

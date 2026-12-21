@@ -8,6 +8,7 @@ import { DeliveryMailPanel } from '@/components/admin/DeliveryMailPanel';
 import { StoreReport } from '@/components/admin/StoreReport';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Layers3, Loader2, Package, ShoppingCart, KeyRound, Settings, LayoutDashboard, Search, Pencil, Plus, Ban, ShieldCheck, Mail, Phone, AlertTriangle, ChevronDown, Clock, CreditCard, Users, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
@@ -216,8 +217,38 @@ function OrderAudit({ order, client }: {
   );
 }
 
+// A long-lived Safari tab may still be executing an earlier search implementation.
+// Check the public HTML entry only. Never send search text or reload an unfinished form.
+function OrderPageUpdate() {
+  const { data: outdated } = useQuery({
+    queryKey: ['admin-entry-version'],
+    enabled: import.meta.env.PROD,
+    staleTime: 30_000,
+    refetchInterval: 180_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const current = document.querySelector('script[type="module"][src^="/assets/index-"]')?.getAttribute('src');
+      if (!current) return false;
+      const response = await fetch('/admin?tab=orders', {
+        cache: 'no-store', headers: { Accept: 'text/html' }, signal,
+      });
+      if (!response.ok) throw new Error('后台版本检查失败');
+      const latest = (await response.text()).match(/<script\b[^>]*\bsrc=["'](\/assets\/index-[\w-]+\.js)["']/)?.[1];
+      return !!latest && current !== latest;
+    },
+  });
+  if (!outdated) return null;
+  return (
+    <div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+      <span>后台已更新，请刷新后再查单。</span>
+      <button type="button" className="shrink-0 font-semibold underline" onClick={() => window.location.reload()}>刷新页面</button>
+    </div>
+  );
+}
+
 function OrdersTab() {
   const loadVersion = useRef(0);
+  const searchTimer = useRef<number | undefined>(undefined);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [range, setRange] = useState<(typeof TIME_RANGES)[number]['id']>('all');
@@ -391,7 +422,7 @@ function OrdersTab() {
     }
   }
 
-  async function load(background = false, keyword = search) {
+  async function load(background = false) {
     const version = ++loadVersion.current;
     if (!background) {
       setLoading(true);
@@ -407,7 +438,7 @@ function OrdersTab() {
       since.setUTCHours(0, 0, 0, 0);
       q = q.gte('created_at', new Date(since.getTime() - offset).toISOString());
     }
-    const kw = keyword.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    const kw = search.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (kw) {
       if (kw.includes('@')) {
         q = q.ilike('contact_email', orderContains(kw.replace(/\s/g, '')));
@@ -442,8 +473,10 @@ function OrdersTab() {
     setLoading(false);
   }
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), search.trim() ? 350 : 0);
-    return () => window.clearTimeout(timer);
+    loadVersion.current++;
+    setLoading(true);
+    searchTimer.current = window.setTimeout(() => void load(), search.trim() ? 350 : 0);
+    return () => window.clearTimeout(searchTimer.current);
   }, [filter, range, search]);
   useEffect(() => {
     if (search.trim() || acting || loading) return;
@@ -574,6 +607,7 @@ function OrdersTab() {
   return (
     <div>
       <div className="admin-order-tools mb-4 grid min-w-0 grid-cols-1 gap-3">
+        <OrderPageUpdate />
         <div role="group" aria-label="按订单状态筛选" className="flex gap-2 overflow-x-auto pb-1">
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed', 'closed'].map((s) => (
             <button key={s} aria-pressed={filter === s} onClick={() => setFilter(s)}
@@ -591,7 +625,11 @@ function OrdersTab() {
               </button>
             ))}
           </div>
-          <form role="search" onSubmit={event => { event.preventDefault(); void load(); }} className="flex min-w-0 items-center gap-2">
+          <form role="search" onSubmit={event => {
+            event.preventDefault();
+            window.clearTimeout(searchTimer.current);
+            void load();
+          }} className="flex min-w-0 items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input value={search} onChange={e => setSearch(e.target.value)}
@@ -600,14 +638,20 @@ function OrdersTab() {
                 aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
                 className="w-full rounded-lg border border-border bg-input py-1.5 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
             </div>
-            <button type="submit" disabled={loading || !!acting}
+            <button type="submit" disabled={!!acting}
               className="shrink-0 rounded-lg border border-border px-3 text-sm text-foreground disabled:opacity-50">{search.trim() ? '搜索' : '刷新'}</button>
           </form>
         </div>
       </div>
       {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={() => void load()} /> : (
         <ul className="space-y-3">
-          {orders.length === 0 && <li className="rounded-xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">没有符合条件的订单</li>}
+          {search.trim() && orders.length > 0 && <li role="status" className="text-sm text-muted-foreground">
+            {orders.length === 100 ? '显示最近 100 笔匹配订单' : `找到 ${orders.length} 笔订单`}
+          </li>}
+          {orders.length === 0 && <li role="status" className="rounded-xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">
+            没有符合条件的订单
+            {search.trim() && <p className="mt-2 text-xs">请核对下单时填写的邮箱或手机号，也可以输入订单号查询。</p>}
+          </li>}
           {(suspectsQ.data?.length ?? 0) > 0 && !loading && (
             <li className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] text-warning">
               <AlertTriangle size={12} className="shrink-0" />
