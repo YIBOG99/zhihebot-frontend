@@ -1,4 +1,5 @@
 import { brandLogoUrl, defaultBrowserTitle } from "../shared/brand-logo.js";
+import { guestDeviceTag } from "../shared/guest-device.js";
 
 async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
   const result = await readJson(origin + "/rest/v1/site_settings?select=key,value&key=in.(branding,announcement,brand,home_metrics)", {
@@ -26,17 +27,24 @@ export async function readBrand(request, ctx, origin, publishableKey, readJson) 
   if (metadata && Date.now() - metadata.updated < 20000) return metadata;
   const refresh = refreshMetadata(key, cache, origin, publishableKey, readJson).catch(() => null);
   ctx.waitUntil(refresh);
-  return metadata || Promise.race([refresh, new Promise(resolve => setTimeout(() => resolve(null), 160))]);
+  return metadata || refresh;
 }
 
 function escapeAttribute(value) {
   return value.replace(/[&"<>]/g, character => ({ "&":"&amp;", '"':"&quot;", "<":"&lt;", ">":"&gt;" })[character]);
 }
 
-export async function brandDocument(request,env,ctx,origin,publishableKey,readJson,homeBrand) {
-  const [asset,brand] = await Promise.all([
-    env.ASSETS.fetch(request),
-    homeBrand ?? readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
+export async function brandDocument(request,env,ctx,origin,publishableKey,readJson,homeBrand,guest) {
+  const assetRequest = guest ? new Request(request) : request;
+  if (guest) {
+    for (const name of ['If-Modified-Since', 'If-None-Match', 'Range']) assetRequest.headers.delete(name);
+  }
+  const [asset,brand,tag] = await Promise.all([
+    env.ASSETS.fetch(assetRequest),
+    // The home metadata request has already run in parallel with the access check.
+    Promise.race([homeBrand ?? readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
+      new Promise(resolve => setTimeout(() => resolve(null), homeBrand ? 50 : 160))]),
+    guest && guestDeviceTag(guest.existing ?? guest.seed),
   ]);
   if (!asset.headers.get("Content-Type")?.includes("text/html")) return asset;
   const home = new URL(request.url).pathname === "/";
@@ -44,6 +52,8 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
   if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
   const response = rewriter.on("head",{element(element){
     let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
+    if (tag) tags += '<meta name="store-guest" content="'+tag+'"'+
+      (guest.seed ? ' data-seed="'+guest.seed+'"' : '')+'>';
     if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">' +
       '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/catalog" fetchpriority="low">' +
       '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/categories" fetchpriority="low">';
@@ -56,8 +66,10 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     element.prepend(tags,{html:true});
   }}).transform(asset);
   response.headers.set("Strict-Transport-Security", "max-age=2592000");
-  if (/^\/admin\/?$/.test(new URL(request.url).pathname)) {
+  if (guest || /^\/admin\/?$/.test(new URL(request.url).pathname)) {
     response.headers.set("Cache-Control", "private, no-store");
+    response.headers.delete("ETag");
+    response.headers.delete("Last-Modified");
   }
   return response;
 }

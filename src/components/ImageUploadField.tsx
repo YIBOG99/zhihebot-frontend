@@ -10,14 +10,14 @@ const MAX_BYTES = 5 * 1024 * 1024;
 interface Props {
   value: string;
   onChange: (url: string) => void;
-  purpose?: 'product' | 'announcement' | 'qr' | 'brand';
+  purpose?: 'product' | 'cover' | 'announcement' | 'qr' | 'brand';
   onUploadingChange?: (loading: boolean) => void;
 }
 
-async function optimizeBrandImage(source: Blob): Promise<Blob> {
+async function optimizeImage(source: Blob, maxSide: number): Promise<Blob> {
   const bitmap = await createImageBitmap(source);
   try {
-    const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -33,6 +33,7 @@ async function optimizeBrandImage(source: Blob): Promise<Blob> {
 }
 
 export function ImageUploadField({ value, onChange, purpose = 'product', onUploadingChange }: Props) {
+  const product = purpose === 'product' || purpose === 'cover';
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -44,7 +45,7 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
     const file = e.target.files?.[0];
     e.target.value = ''; // 允许连续选同一文件
     if (!file) return;
-    if (!(purpose === 'product' ? file.type.startsWith('image/') : ['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))) { toast.error('只能选择图片文件'); return; }
+    if (!(product ? file.type.startsWith('image/') : ['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))) { toast.error('只能选择图片文件'); return; }
     if (file.size > MAX_BYTES) { toast.error(`图片过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 5 MB`); return; }
 
     function setPending(pending: boolean) {
@@ -54,14 +55,18 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
     setPending(true);
     void (async () => {
       try {
-        const image = purpose === 'brand' ? await optimizeBrandImage(file) : file;
+        let image: Blob = purpose === 'brand' ? await optimizeImage(file, 256) : file;
+        if (purpose === 'cover' && file.size > 200_000 && ['image/png', 'image/jpeg'].includes(file.type)) {
+          const preview = await optimizeImage(file, 1600).catch(() => file);
+          if (preview.type === 'image/webp' && preview.size < file.size) image = preview;
+        }
         const filenameExtension = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-        const ext = purpose === 'brand' ? (image.type === 'image/webp' ? 'webp' : 'png') : filenameExtension;
-        const path = `${purpose === 'product' || purpose === 'brand' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const ext = image !== file ? (image.type === 'image/webp' ? 'webp' : 'png') : filenameExtension;
+        const path = `${product || purpose === 'brand' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { data, error } = await supabase.storage
           .from(PRODUCT_IMAGE_BUCKET_NAME)
           .upload(path, await image.arrayBuffer(), { contentType: image.type, upsert: false,
-            ...(purpose === 'brand' ? { cacheControl: '31536000' } : {}) });
+            ...(purpose === 'brand' || purpose === 'cover' ? { cacheControl: '31536000' } : {}) });
         if (error) throw error;
         const { data: pub } = supabase.storage.from(PRODUCT_IMAGE_BUCKET_NAME).getPublicUrl(data.path);
         onChange(pub.publicUrl);
@@ -81,7 +86,7 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
         <button type="button" onClick={pickFile} disabled={uploading}
           className="group relative h-[76px] w-[114px] shrink-0 overflow-hidden rounded-xl border border-border bg-input transition-colors hover:border-primary/60">
           {value ? (
-            <img src={value} alt={purpose === 'qr' ? '二维码预览' : '图片预览'} className={`h-full w-full ${purpose === 'product' ? 'object-cover' : 'object-contain'}`}
+            <img src={value} alt={purpose === 'qr' ? '二维码预览' : '图片预览'} className={`h-full w-full ${product ? 'object-cover' : 'object-contain'}`}
               onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0.25'; }} />
           ) : (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground group-hover:text-primary transition-colors">
@@ -114,7 +119,7 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
           </div>
         </div>
       </div>
-      <input ref={inputRef} type="file" accept={purpose === 'product' ? 'image/*' : 'image/png,image/jpeg,image/webp,image/gif'} onChange={onFile} className="hidden" />
+      <input ref={inputRef} type="file" accept={product ? 'image/*' : 'image/png,image/jpeg,image/webp,image/gif'} onChange={onFile} className="hidden" />
     </div>
   );
 }

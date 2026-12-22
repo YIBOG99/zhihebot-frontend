@@ -7,7 +7,7 @@ export const HERO_BG = 'https://g.cdn.meoo.host/s5lynl8068w5/ai-images/hero.png?
 export { defaultLogo as APP_ICON } from '../../shared/brand-logo.js';
 
 /** 商品封面占位图（霓虹闪电，1:1） */
-export const PRODUCT_PLACEHOLDER = 'https://g.cdn.meoo.host/s5lynl8068w5/ai-images/product-placeholder.png?auth_key=b9045e512e0a3d6164c976a768bea11d43b6d51d65d893b04bb703be160beb6a';
+export const PRODUCT_PLACEHOLDER = '/catalog-preview/868a04859b12ba4a8f7b1a7e.webp';
 
 /** 促销横幅背景（16:9 青紫光束） */
 export const BANNER_PROMO = 'https://g.cdn.meoo.host/s5lynl8068w5/ai-images/banner-promo.png?auth_key=a93a0f884f2731c4dd13c20048cde17e876416d08fe5f5c161a1bf36c1f5b2a3';

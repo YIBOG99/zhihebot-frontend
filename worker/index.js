@@ -3,6 +3,7 @@ import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument, readBrand } from "./brand-document.js";
+import { publicAsset, publicAssetType } from "./public-assets.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
 import { quickPayment } from "./quick-payment.js";
@@ -50,13 +51,19 @@ async function userId(request) {
  return result.ok?result.data.id:null;
 }
 
-// Short, isolate-local cache coalesces parallel page assets without sharing HTTP responses.
+function deviceCookie(request) {
+ return request.headers.get("Cookie")?.match(/(?:^|;\s*)zhihe_purchase_device=([a-f0-9]{64})(?:;|$)/)?.[1];
+}
+
+// Short, isolate-local cache coalesces parallel checks without sharing HTTP responses.
 const siteDecisions = new Map();
-async function denySiteRequest(request, env) {
+async function denySiteRequest(request, env, newDevice) {
  const ip=request.cf ? request.headers.get("CF-Connecting-IP") : null;
- const cookie=request.headers.get("Cookie")?.match(/(?:^|;\s*)zhihe_purchase_device=([a-f0-9]{64})(?:;|$)/)?.[1];
+ const cookie=deviceCookie(request) ?? newDevice;
  const header=request.headers.get("X-Purchase-Device");
  const buyer=await userId(request);
+ if(request.headers.has("Authorization") && !buyer && new URL(request.url).pathname==="/api/zpay/site-access")
+  throw new Error("SESSION_UNAVAILABLE");
  const devices=[...new Set([cookie,header].filter(value=>/^[a-f0-9]{64}$/.test(value??"")))];
  if(!devices.length)devices.push(null);
  for(const value of devices){
@@ -67,7 +74,7 @@ async function denySiteRequest(request, env) {
     const params={_ip:ip,_device:await deviceDigest(value,env.SUPABASE_SERVICE_ROLE_KEY?.trim()),_buyer:buyer};
     const path=new URL(request.url).pathname;
     const initialLoad=request.method==="GET" && (path==="/" || path.startsWith("/assets/"));
-    const db=database(env,initialLoad?3500:undefined);
+    const db=database(env,initialLoad || path==="/api/zpay/site-access" ? 3500 : undefined);
     try {
      return await db("rpc/worker_site_denied",params);
     } catch(error) {
@@ -294,17 +301,30 @@ export default {
    url.protocol="https:";
    return Response.redirect(url.href,308);
   }
+  const assetType=publicAssetType(path);
+  if(assetType && (request.method==="GET" || request.method==="HEAD"))return publicAsset(request,env,assetType);
   const documentRequest=request.method==="GET" && request.headers.get("Accept")?.includes("text/html");
+  // First visit: check a fresh random device together with the IP. The client
+  // always prefers its existing local device and rechecks any mismatch.
+  const guestHome=path==="/" && documentRequest && !request.headers.has("Authorization") && !request.headers.has("X-Purchase-Device");
+  const existing=guestHome ? deviceCookie(request) : undefined;
+  const seed=guestHome && !existing ? Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,"0")).join("") : undefined;
   // Fetch only public branding in parallel. The document still requires access approval.
   const homeBrand=path==="/" && documentRequest
    ? readBrand(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson).catch(()=>null) : undefined;
   if(!["/api/zpay/notify","/api/chpay/notify","/api/zpay/quick/notify"].includes(path)){
    try{
-    if(await denySiteRequest(request,env)){
+    if(await denySiteRequest(request,env,seed)){
      return path.startsWith("/api/") ? json({message:"当前访问已被限制"},403)
       : new Response("当前访问已被限制",{status:403,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
     }
-   }catch{return json({message:"访问校验暂时不可用，请稍后重试"},503);}
+   }catch{
+    if(documentRequest && !path.startsWith("/api/") && !path.startsWith("/pay/")){
+     return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>智核商店</title><body style="background:#080c17;color:#cbd5e1;text-align:center;padding-top:40vh">网络连接暂时中断，正在自动重连…</body></html>',
+      {status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Retry-After":"5"}});
+    }
+    return json({message:"访问校验暂时不可用，请稍后重试"},503);
+   }
   }
   if(path==="/api/zpay/assistant"){
    if(request.method!=="POST")return json({message:"请求方式无效"},405);
@@ -467,7 +487,7 @@ export default {
    }
   }
   if(documentRequest){
-   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson,homeBrand);
+   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson,homeBrand,guestHome ? {existing,seed} : undefined);
   }
   return env.ASSETS.fetch(request);
  }

@@ -209,7 +209,7 @@ export function ProductEditSheet({ open, onOpenChange, initial, categories, prod
           <Group title="展示与状态">
             <div>
               <label className={labelCls}>详情图 / 封面图</label>
-              <ImageUploadField value={d.cover_url} onUploadingChange={(pending) => setUploading((previous) => ({ ...previous, cover: pending }))} onChange={(url) => set('cover_url', url)} />
+              <ImageUploadField purpose="cover" value={d.cover_url} onUploadingChange={(pending) => setUploading((previous) => ({ ...previous, cover: pending }))} onChange={(url) => set('cover_url', url)} />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>

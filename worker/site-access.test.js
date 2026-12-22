@@ -33,7 +33,7 @@ test('access check errors are not cached, and only explicit permission succeeds'
   assert.equal(db.mock.callCount(), 3);
 });
 
-test('a transient asset check is retried once, but a blocked visitor never gets the asset', async t => {
+test('a transient check on a non-public asset retries once and still honors a denial', async t => {
   const results = [new Response('', {status: 503}), Response.json(true)];
   const db = t.mock.method(globalThis, 'fetch', async () => results.shift());
   const asset = () => worker.fetch(request('/assets/entry.js', '192.0.2.52'), env, {});
@@ -44,4 +44,111 @@ test('a transient asset check is retried once, but a blocked visitor never gets 
   const allowed = await worker.fetch(request('/assets/entry.js', '192.0.2.53'), env, {});
   assert.equal(await allowed.text(), 'fixture');
   assert.equal(db.mock.callCount(), 4);
+});
+
+test('an authenticated check still requires a verified account even after an anonymous visit', async t => {
+  const req = request('/api/zpay/site-access', '192.0.2.59');
+  let verified = false;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/auth/v1/user')) return verified ? Response.json({id:'test-buyer'}) : new Response('',{status:503});
+    return Response.json(JSON.parse(init.body)._buyer === 'test-buyer');
+  });
+  assert.equal((await worker.fetch(req,env,{})).status,200);
+  req.headers.set('Authorization','Bearer fixture');
+  assert.equal((await worker.fetch(req,env,{})).status,503);
+  verified = true;
+  assert.equal((await worker.fetch(req,env,{})).status,403);
+});
+
+test('public built assets need no database, but unknown and private paths stay guarded', async t => {
+  const db = t.mock.method(globalThis, 'fetch', async () => Response.json(true));
+  for (const [path, mime] of [
+    ['/assets/index-BS4rf8bC.js','application/javascript; charset=utf-8'],
+    ['/assets/index-G3PjCsTz.css','text/css'],
+    ['/catalog-preview/868a04859b12ba4a8f7b1a7e-640.webp','image/webp'],
+    ['/visuals/event-horizon.webp','image/webp'],
+    ['/brand-shop-192.webp','image/webp'],
+  ]) {
+    const assets = {ASSETS:{fetch:()=>new Response('public', {headers:{'Content-Type':mime}})}};
+    assert.equal(await (await worker.fetch(request(path,'192.0.2.54'),assets,{})).text(), 'public');
+    assets.ASSETS.fetch = () => new Response('app shell', {headers:{'Content-Type':'text/html'}});
+    assert.equal((await worker.fetch(request(path,'192.0.2.54'),assets,{})).status, 404);
+  }
+  assert.equal(db.mock.callCount(), 0);
+  for (const path of ['/', '/admin', '/assets/index.js', '/api/zpay/site-access', '/api/zpay/storefront/catalog',
+    '/payment-codes/example.webp', '/catalog-preview/other.webp', '/assets/admin-BS4rf8bC.js/index.html']) {
+    assert.equal((await worker.fetch(request(path,'192.0.2.54'),env,{})).status, 403);
+  }
+});
+
+test('home approval matches the device actually checked and cannot be shared or replayed by HTTP cache', async t => {
+  const {guestDeviceTag} = await import('../shared/guest-device.js');
+  const {deviceDigest} = await import('./device-fingerprint.js');
+  let checked, conditional;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.includes('/site_settings?')) return Response.json([]);
+    checked = JSON.parse(init.body);
+    return Response.json(false);
+  });
+  class Rewriter {
+    on(tag, spec) {
+      if (tag === 'head') spec.element({prepend: tags => {this.tags = tags;}});
+      return this;
+    }
+    transform(asset) { return new Response(this.tags, {headers:asset.headers}); }
+  }
+  const original = globalThis.HTMLRewriter;
+  t.after(() => { globalThis.HTMLRewriter = original; });
+  globalThis.HTMLRewriter = Rewriter;
+  const home = async cookie => {
+    const req = new Request('https://zhihebot.shop/', {headers: {
+      Accept:'text/html', 'If-None-Match':'old', 'CF-Connecting-IP':'192.0.2.55',
+      Cookie:cookie ? 'zhihe_purchase_device='+cookie : '',
+    }});
+    req.cf = {};
+    const result = await worker.fetch(req,{...env, ASSETS:{fetch:r=>{
+      conditional = r.headers.has('If-None-Match');
+      return new Response('', {headers:{'Content-Type':'text/html', ETag:'old'}});
+    }}}, {waitUntil(){}});
+    assert.equal(conditional, false);
+    assert.equal(result.headers.get('Cache-Control'),'private, no-store');
+    assert.equal(result.headers.has('ETag'),false);
+    const html = await result.text();
+    const seed = html.match(/data-seed="([a-f0-9]{64})"/)?.[1];
+    const device = cookie ?? seed;
+    assert.ok(device);
+    assert.equal(checked._device,await deviceDigest(device,env.SUPABASE_SERVICE_ROLE_KEY));
+    assert.equal(checked._ip,'192.0.2.55');
+    assert.ok(html.includes('name="store-guest" content="'+await guestDeviceTag(device)+'"'));
+    if (cookie) {
+      assert.equal(seed,undefined);
+      assert.ok(!html.includes(cookie));
+    }
+    return device;
+  };
+  const first = await home();
+  assert.notEqual(await home(),first);
+  await home('c'.repeat(64));
+});
+
+test('only failed document reads reload, never a denial, API request or payment', async t => {
+  let blocked = false;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(blocked ? true : null));
+  const load = async path => {
+    const req = request(path, '192.0.2.56');
+    req.headers.set('Accept', 'text/html');
+    return worker.fetch(req,env,{waitUntil(){}});
+  };
+  const failed = await load('/product/abc');
+  assert.equal(failed.status,503);
+  assert.match(await failed.text(),/http-equiv="refresh"/);
+  for (const path of ['/api/zpay/site-access','/pay/zpay-return']) {
+    const result = await load(path);
+    assert.equal(result.status,503);
+    assert.doesNotMatch(await result.text(),/refresh/);
+  }
+  blocked = true;
+  const denied = await load('/');
+  assert.equal(denied.status,403);
+  assert.doesNotMatch(await denied.text(),/refresh|store-guest/);
 });

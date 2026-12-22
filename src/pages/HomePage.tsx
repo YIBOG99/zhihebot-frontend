@@ -141,7 +141,7 @@ export function HomePage() {
           </div>
           <a href="#catalog" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">全部商品 <ChevronRight size={15} /></a>
         </div>
-        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p) => <ProductCard key={p.id} product={p} metrics={metrics} />)}</div>}
+        {loadingProducts ? <ProductSkeleton /> : <div className="quantum-cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{hot.map((p, i) => <ProductCard priority={i === 0} key={p.id} product={p} metrics={metrics} />)}</div>}
       </section>}
 
       <section id="catalog" tabIndex={-1} aria-labelledby="catalog-title" className="mx-auto max-w-7xl px-5 pb-14 sm:px-6 lg:px-8">
@@ -165,7 +165,7 @@ export function HomePage() {
             <section key={slug} aria-label={group.name}>
               <h3 className="mb-3 border-b border-border pb-2 text-lg font-bold text-foreground">{group.name}</h3>
               <div className="home-catalog-grid grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {group.items.map(p => <ProductCard naturalCover key={p.id} product={p} metrics={metrics} />)}
+                {group.items.map(p => <ProductCard key={p.id} product={p} metrics={metrics} />)}
               </div>
             </section>
           ))}

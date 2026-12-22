@@ -7,7 +7,7 @@ import { ChevronRight, ShoppingCart, MousePointerClick, ClipboardCheck, CreditCa
 import { useProduct, useCategories, useProducts, useProductVariants, useStoreMetrics } from '@/lib/queries';
 import { ClauseBlocks } from '@/components/ClauseBlocks';
 import { ProductCard } from '@/components/ProductCard';
-import { productCover, recoverProductCover } from '@/lib/product-cover';
+import { productCover, productCoverSet, productImageSize, recoverProductCover } from '@/lib/product-cover';
 import type { StoreMetrics } from '@/supabase/client';
 import { formatYuan } from '@/lib/utils';
 
@@ -64,7 +64,8 @@ export function ProductDetailPage() {
         <div className="product-detail-grid grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-7">
           <div className="min-w-0">
             <div className="product-media product-cover">
-              <img src={productCover(product.cover_url)} alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
+              <img {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url, true)}
+                sizes="(max-width: 1023px) 92vw, (max-width: 1280px) 48vw, 594px" alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
                 onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)} />
             </div>
             <OrderFlowPanel />
