@@ -11,7 +11,13 @@ import tsConfigPaths from "vite-tsconfig-paths";
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    TanStackRouterVite({ autoCodeSplitting: true }),
+    TanStackRouterVite({
+      autoCodeSplitting: true,
+      // Avoid a second wave of small requests before the storefront can verify access.
+      codeSplittingOptions: {
+        splitBehavior: ({ routeId }) => routeId === '/_layout' || routeId === '/_layout/' ? [] : undefined,
+      },
+    }),
     viteReact(),
     tsConfigPaths(),
   ],
@@ -28,6 +34,11 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
+        // Keep stable libraries reusable across storefront releases.
+        manualChunks(id) {
+          if (id.includes('/node_modules/@supabase/')) return 'supabase';
+          if (/\/node_modules\/(react|react-dom|scheduler|@tanstack)\//.test(id)) return 'framework';
+        },
         entryFileNames: "assets/[name]-[hash].js",
         chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash][extname]",

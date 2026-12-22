@@ -18,7 +18,7 @@ async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
   return metadata;
 }
 
-async function readBrand(request, ctx, origin, publishableKey, readJson) {
+export async function readBrand(request, ctx, origin, publishableKey, readJson) {
   const cache = globalThis.caches?.default;
   const key = new Request(new URL("/api/zpay/_store_document_v2",request.url));
   const cached = await cache?.match(key).catch(() => null);
@@ -33,17 +33,20 @@ function escapeAttribute(value) {
   return value.replace(/[&"<>]/g, character => ({ "&":"&amp;", '"':"&quot;", "<":"&lt;", ">":"&gt;" })[character]);
 }
 
-export async function brandDocument(request,env,ctx,origin,publishableKey,readJson) {
+export async function brandDocument(request,env,ctx,origin,publishableKey,readJson,homeBrand) {
   const [asset,brand] = await Promise.all([
     env.ASSETS.fetch(request),
-    readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
+    homeBrand ?? readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
   ]);
   if (!asset.headers.get("Content-Type")?.includes("text/html")) return asset;
   const home = new URL(request.url).pathname === "/";
   const rewriter = new HTMLRewriter();
   if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
   const response = rewriter.on("head",{element(element){
-    let tags = home ? '<link rel="preload" as="image" href="/visuals/event-horizon.webp">' : '';
+    let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
+    if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">' +
+      '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/catalog" fetchpriority="low">' +
+      '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/categories" fetchpriority="low">';
     if (brand) {
       const logo = escapeAttribute(brand.logo);
       tags += '<link rel="preload" as="image" data-brand fetchpriority="high" href="'+logo+'"><link rel="icon" href="'+logo+'">';
@@ -52,6 +55,7 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     }
     element.prepend(tags,{html:true});
   }}).transform(asset);
+  response.headers.set("Strict-Transport-Security", "max-age=2592000");
   if (/^\/admin\/?$/.test(new URL(request.url).pathname)) {
     response.headers.set("Cache-Control", "private, no-store");
   }

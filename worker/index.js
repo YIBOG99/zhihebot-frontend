@@ -2,7 +2,7 @@ import { answerStoreQuestion } from "./store-assistant.js";
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
-import { brandDocument } from "./brand-document.js";
+import { brandDocument, readBrand } from "./brand-document.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
 import { quickPayment } from "./quick-payment.js";
@@ -31,12 +31,12 @@ async function isAdmin(request) {
   return Array.isArray(result.data)&&result.data[0]?.role==="admin"?"OK":"ROLE_DENIED";
  }catch(e){return e?.name==="AbortError"?"EDGE_AUTH_TIMEOUT":"EDGE_AUTH_SERVICE_UNREACHABLE";}
 }
-function database(env) {
+function database(env,timeout) {
  const key=env.SUPABASE_SERVICE_ROLE_KEY?.trim();
  const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
  return async (path,body) => {
   const result=await readJson(SUPABASE_URL+"/rest/v1/"+path,{
-   method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),
+   method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),timeout,
   });
   if(!result.ok)throw new Error("STORE_DB_"+result.status);
   return result.data;
@@ -63,14 +63,33 @@ async function denySiteRequest(request, env) {
   const key=JSON.stringify([ip,value,buyer]);
   let entry=siteDecisions.get(key);
   if(!entry || entry.expires<=Date.now()){
-   const check=async()=>database(env)("rpc/worker_site_denied",{
-    _ip:ip,_device:await deviceDigest(value,env.SUPABASE_SERVICE_ROLE_KEY?.trim()),_buyer:buyer
-   });
+   const check=async()=>{
+    const params={_ip:ip,_device:await deviceDigest(value,env.SUPABASE_SERVICE_ROLE_KEY?.trim()),_buyer:buyer};
+    const path=new URL(request.url).pathname;
+    const initialLoad=request.method==="GET" && (path==="/" || path.startsWith("/assets/"));
+    const db=database(env,initialLoad?3500:undefined);
+    try {
+     return await db("rpc/worker_site_denied",params);
+    } catch(error) {
+     // Only retry the read-only check needed to start the page, never a payment or a denial.
+     if(!initialLoad || /^STORE_DB_4/.test(error.message))throw error;
+     await new Promise(resolve=>setTimeout(resolve,150));
+     return db("rpc/worker_site_denied",params);
+    }
+   };
    entry={expires:Date.now()+5000,result:check()};
    if(siteDecisions.size>=2048)siteDecisions.delete(siteDecisions.keys().next().value);
    siteDecisions.set(key,entry);
   }
-  if(await entry.result)return true;
+  try {
+   const denied=await entry.result;
+   if(typeof denied!=="boolean")throw new Error("INVALID_ACCESS_DECISION");
+   if(denied)return true;
+  } catch(error) {
+   // A failed lookup is not a decision. Allow the next request to retry immediately.
+   if(siteDecisions.get(key)===entry)siteDecisions.delete(key);
+   throw error;
+  }
  }
  return false;
 }
@@ -268,7 +287,17 @@ export default {
   await Promise.allSettled(jobs);
  },
  async fetch(request,env,ctx) {
-  const path=new URL(request.url).pathname;
+  const url=new URL(request.url);
+  const path=url.pathname;
+  // Upgrade before loading any storefront code or attempting a device check.
+  if(url.protocol==="http:" && ["zhihebot.shop","www.zhihebot.shop"].includes(url.hostname)){
+   url.protocol="https:";
+   return Response.redirect(url.href,308);
+  }
+  const documentRequest=request.method==="GET" && request.headers.get("Accept")?.includes("text/html");
+  // Fetch only public branding in parallel. The document still requires access approval.
+  const homeBrand=path==="/" && documentRequest
+   ? readBrand(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson).catch(()=>null) : undefined;
   if(!["/api/zpay/notify","/api/chpay/notify","/api/zpay/quick/notify"].includes(path)){
    try{
     if(await denySiteRequest(request,env)){
@@ -437,8 +466,8 @@ export default {
     return json({error:"PAYMENT_TEMPORARILY_UNAVAILABLE"},503);
    }
   }
-  if(request.method==="GET" && request.headers.get("Accept")?.includes("text/html")){
-   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson);
+  if(documentRequest){
+   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson,homeBrand);
   }
   return env.ASSETS.fetch(request);
  }

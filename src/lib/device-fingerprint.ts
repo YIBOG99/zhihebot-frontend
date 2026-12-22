@@ -8,15 +8,19 @@ async function createFingerprint(): Promise<string> {
     if (stored && fingerprintPattern.test(stored)) return stored;
   } catch { /* The cookie can survive unavailable local storage. */ }
 
-  const cookie = document.cookie.match(/(?:^|;\s*)zhihe_purchase_device=([a-f0-9]{64})(?:;|$)/)?.[1];
-  if (cookie) return cookie;
+  try {
+    const cookie = document.cookie.match(/(?:^|;\s*)zhihe_purchase_device=([a-f0-9]{64})(?:;|$)/)?.[1];
+    if (cookie) return cookie;
+  } catch { /* Some embedded browsers deny cookie access. */ }
 
-  const signals = [crypto.randomUUID(), navigator.userAgent, navigator.platform, navigator.maxTouchPoints,
-    screen.colorDepth, Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
-  const buffer = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(signals)));
-  const hash = Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2,'0')).join('');
+  // Opaque random identifier in the same 64-hex format, including on older
+  // Chromium builds without randomUUID. Existing identifiers are never rotated here.
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const hash = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('');
   try { localStorage.setItem(storageKey, hash); } catch { /* Use the first-party cookie. */ }
-  document.cookie = 'zhihe_purchase_device=' + hash + '; Path=/; Max-Age=31536000; SameSite=Strict; Secure';
+  try {
+    document.cookie = 'zhihe_purchase_device=' + hash + '; Path=/; Max-Age=31536000; SameSite=Strict; Secure';
+  } catch { /* Retain the identifier in local storage or in memory. */ }
   return hash;
 }
 
