@@ -169,11 +169,13 @@ function OverviewTab() {
 }
 
 /* ── Orders ── */
+const ORDER_PAGE_SIZE = 100;
 const TIME_RANGES = [
   { id: 'all', label: '全部' },
   { id: 'today', label: '今日' },
   { id: '7d', label: '近7天' },
   { id: '30d', label: '近30天' },
+  { id: '90d', label: '近90天' },
 ] as const;
 
 const ORDER_STATUS_LABEL: Record<string, string> = { pending_payment: '待付款', pay_processing: '支付核实中', paid_pending_delivery: '待交付', completed: '已交付', closed: '已关闭' };
@@ -250,6 +252,10 @@ function OrdersTab() {
   const loadVersion = useRef(0);
   const searchTimer = useRef<number | undefined>(undefined);
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const start = page * ORDER_PAGE_SIZE;
   const [filter, setFilter] = useState<string>('all');
   const [range, setRange] = useState<(typeof TIME_RANGES)[number]['id']>('all');
   const [search, setSearch] = useState('');
@@ -428,10 +434,12 @@ function OrdersTab() {
       setLoading(true);
       setErr(null);
     }
-    let q = supabase.from('orders').select('*,order_client_meta(ip,country,region,city),zpay_transactions(provider_order_no,provider_trade_no)').order('created_at', { ascending: false }).limit(100);
+    let q = supabase.from('orders')
+      .select('*,order_client_meta(ip,country,region,city),zpay_transactions(provider_order_no,provider_trade_no)', { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id', { ascending: false });
     if (filter !== 'all') q = q.eq('status', filter);
     if (range !== 'all') {
-      const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
+      const days = range === 'today' ? 1 : parseInt(range, 10);
       // UTC+8 日历日零点
       const offset = 8 * 3600_000;
       const since = new Date(Date.now() + offset - (days - 1) * 86400_000);
@@ -442,6 +450,8 @@ function OrdersTab() {
     if (kw) {
       if (kw.includes('@')) {
         q = q.ilike('contact_email', orderContains(kw.replace(/\s/g, '')));
+      } else if (/^ZH[0-9]{8}[a-z0-9]*$/i.test(kw)) {
+        q = q.ilike('id', kw + '%');
       } else if (/^[0-9]{32}$/.test(kw)) {
         const { data: payment, error } = await supabase.from('zpay_transactions')
           .select('order_id').eq('provider_order_no', kw).maybeSingle();
@@ -452,9 +462,15 @@ function OrdersTab() {
         q = q.or(adminOrderFilter(kw));
       }
     }
-    const { data, error } = await q;
+    // Apply all filters before paging. Equal timestamps are ordered by order ID.
+    const { data, error, count } = await q.range(start, start + ORDER_PAGE_SIZE - 1);
     if (version !== loadVersion.current) return;
     if (error && background) return;
+    if (page > 0 && (error?.code === 'PGRST103' || (!error && !data?.length))) {
+      setPage(0);
+      return;
+    }
+    setTotal(count ?? data?.length ?? 0);
     if (!error && !data?.length && !background) {
       // An expired session or a restrictive RLS policy can also return an empty list.
       const { data: { session } } = await supabase.auth.getSession();
@@ -477,14 +493,14 @@ function OrdersTab() {
     setLoading(true);
     searchTimer.current = window.setTimeout(() => void load(), search.trim() ? 350 : 0);
     return () => window.clearTimeout(searchTimer.current);
-  }, [filter, range, search]);
+  }, [filter, range, search, page]);
   useEffect(() => {
-    if (search.trim() || acting || loading) return;
+    if (page || search.trim() || acting || loading) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [filter, range, search, acting, loading]);
+  }, [filter, range, search, page, acting, loading]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   async function confirmPayment(id: string) {
@@ -604,13 +620,28 @@ function OrdersTab() {
   }
 
 
+  function changePage(next: number) {
+    setPage(next);
+    toolsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  const pager = !loading && !err && total > ORDER_PAGE_SIZE && (
+    <div className="flex items-center justify-between gap-2 text-sm">
+      <button type="button" className="spec-chip disabled:opacity-40" disabled={page === 0 || !!acting}
+        onClick={() => changePage(page - 1)}>上一页</button>
+      <span className="text-xs tabular-nums text-muted-foreground">{start + 1}–{start + orders.length} / {total} 笔</span>
+      <button type="button" className="spec-chip disabled:opacity-40" disabled={start + orders.length >= total || !!acting}
+        onClick={() => changePage(page + 1)}>下一页</button>
+    </div>
+  );
+
   return (
     <div>
-      <div className="admin-order-tools mb-4 grid min-w-0 grid-cols-1 gap-3">
+      <div ref={toolsRef} className="admin-order-tools mb-4 grid min-w-0 scroll-mt-36 grid-cols-1 gap-3">
         <OrderPageUpdate />
         <div role="group" aria-label="按订单状态筛选" className="flex gap-2 overflow-x-auto pb-1">
           {['all', 'pending_payment', 'pay_processing', 'paid_pending_delivery', 'completed', 'closed'].map((s) => (
-            <button key={s} aria-pressed={filter === s} onClick={() => setFilter(s)}
+            <button key={s} aria-pressed={filter === s} onClick={() => { setPage(0); setFilter(s); }}
               className={`shrink-0 rounded-full px-3 py-1 text-xs transition-colors ${filter === s ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`}>
               {s === 'all' ? '全部' : ORDER_STATUS_LABEL[s]}
             </button>
@@ -619,7 +650,7 @@ function OrdersTab() {
         <div className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
           <div role="group" aria-label="按下单时间筛选" className="flex flex-wrap gap-1">
             {TIME_RANGES.map((r) => (
-              <button key={r.id} aria-pressed={range === r.id} onClick={() => setRange(r.id)}
+              <button key={r.id} aria-pressed={range === r.id} onClick={() => { setPage(0); setRange(r.id); }}
                 className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${range === r.id ? 'bg-surface-3 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                 {r.label}
               </button>
@@ -632,7 +663,7 @@ function OrdersTab() {
           }} className="flex min-w-0 items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input value={search} onChange={e => setSearch(e.target.value)}
+              <input value={search} onChange={e => { setPage(0); setSearch(e.target.value); }}
                 autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 type="search" enterKeyHint="search"
                 aria-label="搜索订单" placeholder="订单号、邮箱或手机号"
@@ -642,11 +673,21 @@ function OrdersTab() {
               className="shrink-0 rounded-lg border border-border px-3 text-sm text-foreground disabled:opacity-50">{search.trim() ? '搜索' : '刷新'}</button>
           </form>
         </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {range === 'all' && filter === 'all'
+            ? `可搜索全部历史订单，每页最多显示 ${ORDER_PAGE_SIZE} 笔。`
+            : <>当前仅搜索符合筛选条件的订单。
+              <button type="button" className="ml-1 font-semibold text-primary underline" onClick={() => {
+                setPage(0); setRange('all'); setFilter('all');
+              }}>查全部历史</button>
+            </>}
+        </p>
+        {pager}
       </div>
       {loading ? <div className="py-12 text-center text-muted-foreground">加载中…</div> : err ? <LoadFail msg={err} onRetry={() => void load()} /> : (
         <ul className="space-y-3">
           {search.trim() && orders.length > 0 && <li role="status" className="text-sm text-muted-foreground">
-            {orders.length === 100 ? '显示最近 100 笔匹配订单' : `找到 ${orders.length} 笔订单`}
+            找到 {total} 笔订单
           </li>}
           {orders.length === 0 && <li role="status" className="rounded-xl border border-dashed border-border py-14 text-center text-sm text-muted-foreground">
             没有符合条件的订单
@@ -769,7 +810,7 @@ function OrdersTab() {
                 {historyKey === histKeyOf(o) && (
                   <div className="mt-3 rounded-lg border border-border bg-surface-2/60 p-3">
                     <p className="mb-2 text-[11px] font-semibold text-foreground">
-                      该联系方式的全部历史订单（{blockTarget(o)?.value}）
+                      该联系方式的历史订单（{blockTarget(o)?.value}）
                     </p>
                     {historyLoading ? (
                       <p className="py-4 text-center text-xs text-muted-foreground">加载中…</p>
@@ -799,7 +840,7 @@ function OrdersTab() {
                           })}
                         </ul>
                         <p className="mt-2 text-[11px] text-muted-foreground">
-                          共 {historyRows.length} 单，其中未支付 {historyRows.filter((h) => (!isPaymentConfirmed(h) && (isAwaitingPayment(h) || h.status === 'closed'))).length} 单。确认属实再点上方「拉黑」。
+                          当前显示 {historyRows.length} 单，其中未支付 {historyRows.filter((h) => (!isPaymentConfirmed(h) && (isAwaitingPayment(h) || h.status === 'closed'))).length} 单。确认属实再点上方「拉黑」。
                         </p>
                       </>
                     )}
@@ -811,6 +852,7 @@ function OrdersTab() {
           })}
         </ul>
       )}
+      {pager && <div className="mt-4">{pager}</div>}
       <RefundAuditPanel />
     </div>
   );
