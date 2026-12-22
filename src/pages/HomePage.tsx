@@ -3,7 +3,7 @@ import { EventHorizon } from '@/components/EventHorizon';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, ChevronRight, Search, Zap } from 'lucide-react';
 import { useProducts, useContents, useCategories, useSiteSettings, useStoreMetrics } from '@/lib/queries';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { productFamilyTitle } from '@/lib/product-family';
 import { ProductCard } from '@/components/ProductCard';
 
@@ -36,7 +36,7 @@ function ProductSkeleton() {
 
 export function HomePage() {
   const { data: products = [], isLoading: loadingProducts } = useProducts();
-  const { data: guides = [], isLoading: loadingGuides } = useContents('guide', 3);
+
   const { data: categories = [] } = useCategories();
 
   const { data: metrics } = useStoreMetrics();
@@ -180,21 +180,46 @@ export function HomePage() {
               </div>
             <Link to="/guides" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary">更多文章 <ChevronRight size={15} /></Link>
           </div>
-          {loadingGuides ? <div role="status" className="py-6 text-sm text-muted-foreground">正在加载指南…</div> : (
-            <div className="grid gap-4 md:grid-cols-3">
-              {guides.slice(0, 3).map((g) => (
-                <Link key={g.slug} to="/content/$slug" params={{ slug: g.slug }} className="guide-card">
-                  <div className="guide-icon"><Zap size={16} /></div>
-                  <div>
-                    <h3 className="text-sm font-bold leading-6 text-foreground">{g.title}</h3>
-                    {g.summary && <p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{g.summary}</p>}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+          <DeferredGuides />
         </div>
       </section>
     </main>
+  );
+}
+
+function DeferredGuides() {
+  const target = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!target.current || !('IntersectionObserver' in window)) {
+      setReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setReady(true);
+      }
+    }, { rootMargin: '600px' });
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={target} className="min-h-40">{ready && <GuideCards />}</div>;
+}
+
+function GuideCards() {
+  const { data: guides = [], isLoading: loadingGuides } = useContents('guide', 3);
+  return loadingGuides ? <div role="status" className="py-6 text-sm text-muted-foreground">正在加载指南…</div> : (
+    <div className="grid gap-4 md:grid-cols-3">
+      {guides.slice(0, 3).map((g) => (
+        <Link key={g.slug} to="/content/$slug" params={{ slug: g.slug }} className="guide-card">
+          <div className="guide-icon"><Zap size={16} /></div>
+          <div>
+            <h3 className="text-sm font-bold leading-6 text-foreground">{g.title}</h3>
+            {g.summary && <p className="mt-2 line-clamp-3 text-xs leading-5 text-muted-foreground">{g.summary}</p>}
+          </div>
+        </Link>
+      ))}
+    </div>
   );
 }

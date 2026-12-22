@@ -57,6 +57,8 @@ function deviceCookie(request) {
 
 // Short, isolate-local cache coalesces parallel checks without sharing HTTP responses.
 const siteDecisions = new Map();
+const publicPage = /^\/(?:(?:product|category|content)\/[\w-]{1,100}|orders\/lookup|faq|guides|tutorials|blog|policies)?\/?$/;
+
 async function denySiteRequest(request, env, newDevice) {
  const ip=request.cf ? request.headers.get("CF-Connecting-IP") : null;
  const cookie=deviceCookie(request) ?? newDevice;
@@ -73,7 +75,7 @@ async function denySiteRequest(request, env, newDevice) {
    const check=async()=>{
     const params={_ip:ip,_device:await deviceDigest(value,env.SUPABASE_SERVICE_ROLE_KEY?.trim()),_buyer:buyer};
     const path=new URL(request.url).pathname;
-    const initialLoad=request.method==="GET" && (path==="/" || path.startsWith("/assets/"));
+    const initialLoad=request.method==="GET" && (publicPage.test(path) || path.startsWith("/assets/"));
     const db=database(env,initialLoad || path==="/api/zpay/site-access" ? 3500 : undefined);
     try {
      return await db("rpc/worker_site_denied",params);
@@ -303,15 +305,17 @@ export default {
   }
   const assetType=publicAssetType(path);
   if(assetType && (request.method==="GET" || request.method==="HEAD"))return publicAsset(request,env,assetType);
-  const documentRequest=request.method==="GET" && request.headers.get("Accept")?.includes("text/html");
+  const appPath=!/^\/(?:api|assets|visuals|catalog-preview|payment-codes)(?:\/|$)/.test(path) && !/\.[a-z0-9]{1,8}$/i.test(path);
+  const documentRequest=appPath && request.method==="GET" && request.headers.get("Accept")?.includes("text/html");
   // First visit: check a fresh random device together with the IP. The client
   // always prefers its existing local device and rechecks any mismatch.
-  const guestHome=path==="/" && documentRequest && !request.headers.has("Authorization") && !request.headers.has("X-Purchase-Device");
-  const existing=guestHome ? deviceCookie(request) : undefined;
-  const seed=guestHome && !existing ? Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,"0")).join("") : undefined;
+  const guestPage=publicPage.test(path) && documentRequest && !request.headers.has("Authorization") && !request.headers.has("X-Purchase-Device");
+  const existing=guestPage ? deviceCookie(request) : undefined;
+  const seed=guestPage && !existing ? Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,"0")).join("") : undefined;
   // Fetch only public branding in parallel. The document still requires access approval.
-  const homeBrand=path==="/" && documentRequest
+  const pageBrand=publicPage.test(path) && documentRequest
    ? readBrand(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson).catch(()=>null) : undefined;
+  const accessStarted=Date.now();
   if(!["/api/zpay/notify","/api/chpay/notify","/api/zpay/quick/notify"].includes(path)){
    try{
     if(await denySiteRequest(request,env,seed)){
@@ -326,6 +330,7 @@ export default {
     return json({message:"访问校验暂时不可用，请稍后重试"},503);
    }
   }
+  const accessTiming="store_access;dur="+(Date.now()-accessStarted);
   if(path==="/api/zpay/assistant"){
    if(request.method!=="POST")return json({message:"请求方式无效"},405);
    if(request.headers.get("Origin")!==new URL(request.url).origin)return json({message:"请求来源无效"},403);
@@ -338,7 +343,7 @@ export default {
     return json({answer:await answerStoreQuestion(env,question,SUPABASE_URL,PUBLIC_KEY,readJson)},200);
    }catch{return json({message:"AI 客服暂时未能回复，可稍后重试或联系人工客服"},503);}
   }
-  if(path==="/api/zpay/site-access")return json({ok:true},200);
+  if(path==="/api/zpay/site-access")return json({ok:true},200,{"Server-Timing":accessTiming});
   if(path.startsWith("/api/zpay/storefront/"))return storefrontPublic(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson);
   if(path==="/pay/zpay-return"&&request.method==="GET"&&ready(env)&&new URL(request.url).searchParams.has("sign")){
    const payment=paymentRuntime({db:database(env),userId});
@@ -487,7 +492,10 @@ export default {
    }
   }
   if(documentRequest){
-   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson,homeBrand,guestHome ? {existing,seed} : undefined);
+   return brandDocument(request,env,ctx,SUPABASE_URL,PUBLIC_KEY,readJson,pageBrand,guestPage ? {existing,seed} : undefined,accessTiming);
+  }
+  if(appPath && (request.method==="GET" || request.method==="HEAD")){
+   return env.ASSETS.fetch(new Request(new URL("/",request.url),request));
   }
   return env.ASSETS.fetch(request);
  }

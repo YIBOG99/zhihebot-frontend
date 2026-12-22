@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { cn } from '@/lib/utils';
 import { useBranding, useSiteSettings } from '@/lib/queries';
 import { APP_ICON } from '@/lib/assets';
 import { brandLogoUrl, initialLogo } from '@/lib/branding';
@@ -26,7 +25,7 @@ export function BrandLogo({ size = 32, rounded = 'lg', className }: Props) {
       decoding="async" fetchPriority={size >= 40 ? 'high' : 'auto'}
       onError={() => setBrokenUrl(imageUrl)}
       style={{ width: size, height: size }}
-      className={cn('shrink-0 object-cover', radius, className)} />
+      className={['shrink-0 object-cover', radius, className].filter(Boolean).join(' ')} />
   );
 }
 

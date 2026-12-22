@@ -19,7 +19,17 @@ export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
-    const response = await fetch(`/api/zpay/storefront/${resource}`, { cache: resource === 'metrics' ? 'no-store' : 'default', signal: AbortSignal.timeout(5500) });
+    // Consume the document's early read once. Never reuse it on later navigation.
+    const reads = (window as Window & { __storeReads?: Record<string, Promise<unknown>> }).__storeReads;
+    const pending = reads?.[resource];
+    if (pending && reads) {
+      delete reads[resource];
+      if (performance.now() < 15_000) {
+        const data = await pending;
+        if (Array.isArray(data)) return data as T;
+      }
+    }
+    const response = await fetch(`/api/zpay/storefront/${resource}?v=2`, { cache: 'no-store', signal: AbortSignal.timeout(5500) });
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       return await response.json() as T;
     }
@@ -440,7 +450,7 @@ export function useProducts(categorySlug?: string) {
         return fallbackProducts(categorySlug);
       }
     },
-    staleTime: 60_000,
+    staleTime: 20_000,
   });
 }
 
@@ -450,7 +460,7 @@ export function useProductVariants(groupId: string | undefined) {
   return useQuery({
     queryKey: ['product-variants', groupId],
     enabled: Boolean(groupId),
-    staleTime: 60_000,
+    staleTime: 20_000,
     queryFn: async () => {
       const cached = await readPublicEdge<ProductVariant[]>(`variants/${encodeURIComponent(groupId!)}`);
       if (cached) return cached;
@@ -489,8 +499,8 @@ export function useProduct(id: string) {
     },
     enabled: !!id,
     initialData: cachedProduct,
-    initialDataUpdatedAt: cachedProduct ? Date.now() : undefined,
-    staleTime: 60_000,
+    initialDataUpdatedAt: cachedProduct ? 0 : undefined,
+    staleTime: 20_000,
   });
 }
 

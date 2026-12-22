@@ -34,16 +34,51 @@ function escapeAttribute(value) {
   return value.replace(/[&"<>]/g, character => ({ "&":"&amp;", '"':"&quot;", "<":"&lt;", ">":"&gt;" })[character]);
 }
 
-export async function brandDocument(request,env,ctx,origin,publishableKey,readJson,homeBrand,guest) {
-  const assetRequest = guest ? new Request(request) : request;
-  if (guest) {
-    for (const name of ['If-Modified-Since', 'If-None-Match', 'Range']) assetRequest.headers.delete(name);
-  }
+// Start same-origin reads while the application bundles are downloading.
+// Only fixed route names and a validated product ID can enter the script.
+export function earlyReads(path) {
+  const product = /^\/product\/([\w-]{1,100})\/?$/.exec(path);
+  if (path !== '/' && !product) return '';
+  const resource = product ? 'product/' + product[1] : 'catalog';
+  return `<script>(function(){
+    var reads=window.__storeReads={},item="${resource}",detail=item!=="catalog";
+    function read(key){
+      var controller=new AbortController(),timer=setTimeout(function(){controller.abort()},5500);
+      reads[key]=fetch("/api/zpay/storefront/"+key+"?v=2",{cache:"no-store",signal:controller.signal})
+        .then(function(r){
+          if(!r.ok||!(r.headers.get("Content-Type")||"").includes("application/json"))return;
+          var match=/^([a-f0-9]{24}),([0-9]{3,4})$/.exec(r.headers.get("X-Store-Cover"));
+          if(key===item&&match){
+            var base="/catalog-preview/"+match[1],link=document.createElement("link");
+            link.rel="preload";link.as="image";link.fetchPriority=detail?"high":"low";
+            link.imageSizes=detail?"(max-width: 1023px) 92vw, (max-width: 1280px) 48vw, 594px":"(max-width: 639px) 92vw, (max-width: 1023px) 48vw, (max-width: 1280px) 32vw, 405px";
+            link.imageSrcset=base+"-320.webp 320w, "+base+"-640.webp 640w"+(detail?", "+base+".webp "+match[2]+"w":"");
+            link.href=base+(detail?".webp":"-640.webp");
+            document.head.appendChild(link);
+          }
+          return r.json();
+        }).then(function(rows){
+          if(!Array.isArray(rows))return;
+          if(detail&&key===item&&rows[0]){
+            var group=rows[0].parent_code||rows[0].id;
+            if(/^[a-zA-Z0-9_-]{1,100}$/.test(group))read("variants/"+group);
+          }
+          return rows;
+        }).catch(function(){}).finally(function(){clearTimeout(timer)});
+    }
+    read(item);read("categories");
+  })()</script>`;
+}
+
+export async function brandDocument(request,env,ctx,origin,publishableKey,readJson,pageBrand,guest,accessTiming) {
+  // SPA fallback is explicit so a missing static file never returns an HTML document.
+  const assetRequest = new Request(new URL('/',request.url), { headers:request.headers });
+  for (const name of ['If-Modified-Since', 'If-None-Match', 'Range']) assetRequest.headers.delete(name);
   const [asset,brand,tag] = await Promise.all([
     env.ASSETS.fetch(assetRequest),
-    // The home metadata request has already run in parallel with the access check.
-    Promise.race([homeBrand ?? readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
-      new Promise(resolve => setTimeout(() => resolve(null), homeBrand ? 50 : 160))]),
+    // The public metadata request has already run in parallel with the access check.
+    Promise.race([pageBrand ?? readBrand(request,ctx,origin,publishableKey,readJson).catch(() => null),
+      new Promise(resolve => setTimeout(() => resolve(null), pageBrand ? 50 : 160))]),
     guest && guestDeviceTag(guest.existing ?? guest.seed),
   ]);
   if (!asset.headers.get("Content-Type")?.includes("text/html")) return asset;
@@ -54,9 +89,8 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
     if (tag) tags += '<meta name="store-guest" content="'+tag+'"'+
       (guest.seed ? ' data-seed="'+guest.seed+'"' : '')+'>';
-    if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">' +
-      '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/catalog" fetchpriority="low">' +
-      '<link rel="preload" as="fetch" crossorigin href="/api/zpay/storefront/categories" fetchpriority="low">';
+    if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">';
+    tags += earlyReads(new URL(request.url).pathname);
     if (brand) {
       const logo = escapeAttribute(brand.logo);
       tags += '<link rel="preload" as="image" data-brand fetchpriority="high" href="'+logo+'"><link rel="icon" href="'+logo+'">';
@@ -66,10 +100,9 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     element.prepend(tags,{html:true});
   }}).transform(asset);
   response.headers.set("Strict-Transport-Security", "max-age=2592000");
-  if (guest || /^\/admin\/?$/.test(new URL(request.url).pathname)) {
-    response.headers.set("Cache-Control", "private, no-store");
-    response.headers.delete("ETag");
-    response.headers.delete("Last-Modified");
-  }
+  if (accessTiming) response.headers.append("Server-Timing", accessTiming);
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.delete("ETag");
+  response.headers.delete("Last-Modified");
   return response;
 }

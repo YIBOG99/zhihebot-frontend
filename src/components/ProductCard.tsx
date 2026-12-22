@@ -23,6 +23,7 @@ export function ProductCard({ product, metrics, priority = false }: { product: P
         <img {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url)}
           sizes={`${priority ? '' : 'auto, '}(max-width: 639px) 92vw, (max-width: 1023px) 48vw, (max-width: 1280px) 32vw, 405px`} alt=""
           onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)}
+          onLoad={priority ? () => performance.mark('store:first-product-image') : undefined}
           className="block h-auto w-full" loading={priority ? 'eager' : 'lazy'} decoding="async" />
         <span className="cover-shine" aria-hidden />
         {product.is_hot && (

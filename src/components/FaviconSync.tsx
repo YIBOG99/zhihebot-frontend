@@ -14,7 +14,8 @@ export function FaviconSync() {
       icon.rel = 'icon';
       document.head.appendChild(icon);
     }
-    icon.href = brandLogoUrl(brand ?? {});
+    const href = brandLogoUrl(brand ?? {});
+    if (icon.href !== href) icon.href = href;
     document.title = brand?.browser_title?.trim() || defaultBrowserTitle;
   }, [brand, settings]);
 

@@ -4,9 +4,12 @@
   "compatibility_date": "2026-10-09",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": [
+      "/*", "!/assets/*", "!/catalog-preview/*", "!/visuals/event-horizon.webp",
+      "!/visuals/day-orbits.svg", "!/brand-logo.svg", "!/brand-shop-192.webp"
+    ]
   },
   "build": {
     "command": "npm run build"

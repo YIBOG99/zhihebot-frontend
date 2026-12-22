@@ -81,7 +81,7 @@ test('public built assets need no database, but unknown and private paths stay g
   }
 });
 
-test('home approval matches the device actually checked and cannot be shared or replayed by HTTP cache', async t => {
+test('guest approval on public documents matches the device actually checked and cannot be shared or replayed by HTTP cache', async t => {
   const {guestDeviceTag} = await import('../shared/guest-device.js');
   const {deviceDigest} = await import('./device-fingerprint.js');
   let checked, conditional;
@@ -100,17 +100,19 @@ test('home approval matches the device actually checked and cannot be shared or 
   const original = globalThis.HTMLRewriter;
   t.after(() => { globalThis.HTMLRewriter = original; });
   globalThis.HTMLRewriter = Rewriter;
-  const home = async cookie => {
-    const req = new Request('https://zhihebot.shop/', {headers: {
+  const home = async (cookie, path = '/') => {
+    const req = new Request('https://zhihebot.shop' + path, {headers: {
       Accept:'text/html', 'If-None-Match':'old', 'CF-Connecting-IP':'192.0.2.55',
       Cookie:cookie ? 'zhihe_purchase_device='+cookie : '',
     }});
     req.cf = {};
     const result = await worker.fetch(req,{...env, ASSETS:{fetch:r=>{
+      assert.equal(new URL(r.url).pathname, '/');
       conditional = r.headers.has('If-None-Match');
       return new Response('', {headers:{'Content-Type':'text/html', ETag:'old'}});
     }}}, {waitUntil(){}});
     assert.equal(conditional, false);
+    assert.match(result.headers.get('Server-Timing'), /store_access;dur=/);
     assert.equal(result.headers.get('Cache-Control'),'private, no-store');
     assert.equal(result.headers.has('ETag'),false);
     const html = await result.text();
@@ -129,6 +131,8 @@ test('home approval matches the device actually checked and cannot be shared or 
   const first = await home();
   assert.notEqual(await home(),first);
   await home('c'.repeat(64));
+  await home(undefined, '/product/item-1');
+  await home(undefined, '/orders/lookup');
 });
 
 test('only failed document reads reload, never a denial, API request or payment', async t => {

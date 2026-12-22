@@ -74,6 +74,9 @@ function StoreLayout() {
       if (status === 503) { retryLater(); return; }
       failures = 0;
       blocked = status === 403;
+      if (status === 200 && !performance.getEntriesByName('store:access-ready').length) {
+        performance.mark('store:access-ready');
+      }
       setCheck({identity, status});
     }
 

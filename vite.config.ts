@@ -20,6 +20,32 @@ export default defineConfig({
     }),
     viteReact(),
     tsConfigPaths(),
+    {
+      name: "store-route-preload",
+      apply: "build",
+      transformIndexHtml(_html, { bundle }) {
+        // Direct visits can download just their route during app startup.
+        // In-app navigation continues to use the router's lazy imports.
+        const routes: Record<string, string[]> = {};
+        for (const file of Object.values(bundle ?? {})) {
+          if (file.type !== "chunk") continue;
+          const match = /^assets\/_layout\.(product\._id|category\._slug|orders\.lookup)-[\w-]+\.js$/.exec(file.fileName);
+          if (!match) continue;
+          routes[match[1].split(".")[0]] = [file.fileName, ...file.imports.filter(
+            name => !/^assets\/(index|framework|supabase)-/.test(name)
+          )];
+        }
+        if (!Object.keys(routes).length) return;
+        return [{
+          tag: "script",
+          injectTo: "head",
+          children: `(function(){var key=location.pathname.split("/")[1],routes=${JSON.stringify(routes)};
+if(Object.prototype.hasOwnProperty.call(routes,key))routes[key].forEach(function(file){
+var link=document.createElement("link");link.rel="modulepreload";link.crossOrigin="";link.href="/"+file;document.head.appendChild(link)
+})})()`,
+        }];
+      },
+    },
   ],
   server: {
     host: "0.0.0.0",

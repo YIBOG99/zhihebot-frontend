@@ -24,8 +24,14 @@ export function ProductDetailPage() {
   const { data: metrics } = useStoreMetrics();
 
   if (isLoading) return (
-    <div className="mx-auto max-w-7xl px-4 py-20">
-      <div className="h-64 animate-pulse rounded-xl bg-surface-2" />
+    <div className="min-h-screen bg-background" aria-busy="true" aria-label="正在加载商品">
+      <div className="h-10 border-b border-border bg-surface/80" />
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="product-detail-grid grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-7">
+          <div className="aspect-[1.62] animate-pulse rounded-xl bg-surface-2" />
+          <div className="h-96 animate-pulse rounded-xl bg-surface-2" />
+        </div>
+      </div>
     </div>
   );
   if (!product) return (
@@ -66,6 +72,7 @@ export function ProductDetailPage() {
             <div className="product-media product-cover">
               <img {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url, true)}
                 sizes="(max-width: 1023px) 92vw, (max-width: 1280px) 48vw, 594px" alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
+                onLoad={() => performance.mark('store:detail-image')}
                 onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)} />
             </div>
             <OrderFlowPanel />
