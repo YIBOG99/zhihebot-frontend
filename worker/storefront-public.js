@@ -4,7 +4,7 @@ import previews from '../src/lib/catalog-previews.json' with { type: 'json' };
 // arbitrary URL from the database into a response header.
 function firstCover(path, rows) {
   if (!Array.isArray(rows)) return;
-  const product = path.endsWith('/catalog') ? rows.find(p => p.is_hot)
+  const product = (path.endsWith('/catalog') || path.endsWith('/cards')) ? rows.find(p => p.is_hot)
     : path.includes('/product/') ? rows[0] : null;
   if (!product?.cover_url) return;
   try {
@@ -29,6 +29,11 @@ function clientResponse(response, cacheState, started) {
 
 const endpoints = {
   '/api/zpay/storefront/categories': { path: 'categories?select=*&order=sort_order', ttl: 60 },
+  '/api/zpay/storefront/cards': {
+    path: 'products?select=id,category_slug,badge,title,subtitle,price,original_price,cover_url,stock_level,sold_base,is_hot,commission&is_active=eq.true&parent_code=is.null&order=sort_order',
+    ttl: 20,
+  },
+  // Keep the previous endpoint compatible with browsers running the older bundle.
   '/api/zpay/storefront/catalog': {
     path: 'products?select=*&is_active=eq.true&parent_code=is.null&order=sort_order',
     ttl: 20,
@@ -45,7 +50,7 @@ async function freshEntry(cache, key, ttl) {
 // On a cache hit the public catalog can travel with the already approved
 // homepage. Never wait for the database or inline arbitrarily large catalogs.
 export async function cachedHomeCatalog(request) {
-  const path = '/api/zpay/storefront/catalog';
+  const path = '/api/zpay/storefront/cards';
   const key = new Request(new URL(path + '?snapshot=2', request.url));
   const cached = await freshEntry(globalThis.caches?.default, key, endpoints[path].ttl);
   if (!cached) return;

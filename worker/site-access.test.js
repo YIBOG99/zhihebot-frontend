@@ -87,6 +87,7 @@ test('guest approval on public documents matches the device actually checked and
   let checked, conditional;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (url.includes('/site_settings?')) return Response.json([]);
+    if (url.endsWith('/read_store_theme')) return Response.json({mode:'auto', start:'08:00', end:'19:00'});
     checked = JSON.parse(init.body);
     return Response.json(false);
   });
@@ -116,6 +117,7 @@ test('guest approval on public documents matches the device actually checked and
     assert.equal(result.headers.get('Cache-Control'),'private, no-store');
     assert.equal(result.headers.has('ETag'),false);
     const html = await result.text();
+    assert.match(html, /id="store-schedule"/);
     const seed = html.match(/data-seed="([a-f0-9]{64})"/)?.[1];
     const device = cookie ?? seed;
     assert.ok(device);

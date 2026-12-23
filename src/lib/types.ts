@@ -20,6 +20,8 @@ export interface Product {
   support_title: string; support_body: string | null; faq: { q: string; a: string }[];
   payment_methods: string[]; is_active: boolean; is_hot: boolean; sort_order: number;
 }
+export type CatalogItem = Pick<Product, 'id' | 'title' | 'subtitle' | 'category_slug' | 'badge' |
+  'price' | 'original_price' | 'cover_url' | 'stock_level' | 'sold_base' | 'is_hot'>;
 export interface OrderClientMeta {
   ip: string | null; country: string | null; region: string | null; city: string | null;
 }

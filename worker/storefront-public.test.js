@@ -18,7 +18,7 @@ test('catalog freshness is independent of browser and CDN TTL overrides', async 
   }};
   const [url, image] = Object.entries(previews)[0];
   let calls = 0;
-  const read = query => storefrontPublic(new Request('https://store.test/api/zpay/storefront/catalog?' + query),
+  const read = query => storefrontPublic(new Request('https://store.test/api/zpay/storefront/cards?' + query),
     { waitUntil() {} }, 'https://database.test', 'public', async () => ({
       ok: true, data: [{ is_hot: true, cover_url: 'https://' + url, title: '</script><b>', price: ++calls }],
     }));
@@ -42,7 +42,7 @@ test('catalog freshness is independent of browser and CDN TTL overrides', async 
 });
 
 test('only known public resources and images are eligible for early reads', async () => {
-  assert.match(earlyReads('/'), /item="catalog"/);
+  assert.match(earlyReads('/'), /item="cards"/);
   assert.match(earlyReads('/product/item_1-2'), /item="product\/item_1-2"/);
   for (const path of ['/admin','/pay/return','/product/foo%22','/product/foo/bar','/account']) {
     assert.equal(earlyReads(path), '');
@@ -53,4 +53,22 @@ test('only known public resources and images are eligible for early reads', asyn
     }));
   assert.equal(response.status, 200);
   assert.equal(response.headers.has('X-Store-Cover'), false);
+});
+
+test('cards request only list fields, individual product still reads the full record', async () => {
+  const requests = [];
+  for (const path of ['cards','product/abc']) {
+    const response = await storefrontPublic(new Request('https://store.test/api/zpay/storefront/' + path),
+      { waitUntil() {} }, 'https://database.test', 'public', async url => {
+        requests.push(new URL(url).searchParams);
+        return { ok:true, data:[] };
+      });
+    assert.equal(response.status,200);
+  }
+  assert.equal(requests[0].get('is_active'),'eq.true');
+  assert.equal(requests[0].get('parent_code'),'is.null');
+  assert.match(requests[0].get('select'),/cover_url/);
+  assert.doesNotMatch(requests[0].get('select'),/\*|body|detail_images|payment_methods|redeem_url/);
+  assert.equal(requests[1].get('select'),'*');
+  assert.equal(requests[1].get('id'),'eq.abc');
 });

@@ -2,13 +2,16 @@ import { productFamilyTitle } from '@/lib/product-family';
 import { Link } from '@tanstack/react-router';
 import { Flame } from 'lucide-react';
 import type { StoreMetrics } from '@/supabase/client';
-import type { Product } from '@/lib/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { productQuery } from '@/lib/queries';
+import type { CatalogItem } from '@/lib/types';
 import { productCover, productCoverSet, productImageSize, recoverProductCover } from '@/lib/product-cover';
 import { formatYuan } from '@/lib/utils';
 
 const STOCK_LABEL = { many: '充足', few: '少量', some: '紧缺' };
 
-export function ProductCard({ product, metrics, priority = false }: { product: Product; metrics: StoreMetrics | undefined; priority?: boolean }) {
+export function ProductCard({ product, metrics, priority = false }: { product: CatalogItem; metrics: StoreMetrics | undefined; priority?: boolean }) {
+  const client = useQueryClient();
   const title = productFamilyTitle(product.title, metrics?.product_group_titles?.[product.id]);
   const sold = product.sold_base + (metrics?.product_sales[product.id] ?? 0);
   const discount = product.original_price && product.original_price > product.price
@@ -17,6 +20,7 @@ export function ProductCard({ product, metrics, priority = false }: { product: P
 
   return (
     <Link to="/product/$id" params={{ id: product.id }} preload="intent"
+      onClick={() => void client.prefetchQuery(productQuery(product.id))}
       className="product-card group min-w-0 flex flex-col overflow-hidden rounded-xl border border-border bg-card/80 backdrop-blur-sm">
       {/* Cover */}
       <div className="product-card-media relative overflow-hidden bg-surface-2">

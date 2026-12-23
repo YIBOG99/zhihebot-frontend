@@ -2,7 +2,7 @@ import { getWebUrl } from './channel-launch';
 import { draftProductDetailBlocks, encodeProductDetailBlocks } from './product-detail-blocks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseUrl, projectUrlId, supabaseConfigured } from '@/supabase/client';
-import type { Category, Product, ContentRow, FaqRow, SiteSettings, PaymentChannels, BrandingConfig, DashboardData, BossSalesRow, ProductDraft, BlockedCustomer, SuspectBuyer, RateLimitWhitelistRow, RateLimitBlockRow } from './types';
+import type { Category, Product, CatalogItem, ContentRow, FaqRow, SiteSettings, PaymentChannels, BrandingConfig, DashboardData, BossSalesRow, ProductDraft, BlockedCustomer, SuspectBuyer, RateLimitWhitelistRow, RateLimitBlockRow } from './types';
 
 /**
  * 独立商城：默认从本项目 Supabase 读取数据。仅当显式设置 VITE_PUBLIC_SNAPSHOT_MODE=true
@@ -16,10 +16,10 @@ export const PRODUCT_IMAGE_BUCKET_NAME = 'product-images';
 /** Deprecated alias retained for existing imports; this value is a bucket name, not a UUID. */
 export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 
-async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
+async function readPublicEdge<T>(resource: 'categories' | 'cards' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
-    const snapshot = resource === 'catalog' && document.getElementById('store-catalog');
+    const snapshot = resource === 'cards' && document.getElementById('store-catalog');
     if (snapshot) {
       snapshot.remove();
       if (performance.now() < 15_000) {
@@ -443,18 +443,18 @@ export function useProducts(categorySlug?: string) {
   return useQuery({
     queryKey: ['products', categorySlug ?? 'all'],
     select: categorySlug
-      ? (products: Product[]) => products.slice().sort((a, b) => Number(a.price) - Number(b.price) || a.id.localeCompare(b.id))
+      ? (products: CatalogItem[]) => products.slice().sort((a, b) => Number(a.price) - Number(b.price) || a.id.localeCompare(b.id))
       : undefined,
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return fallbackProducts(categorySlug);
       try {
-        const cached = await readPublicEdge<Product[]>('catalog');
+        const cached = await readPublicEdge<CatalogItem[]>('cards');
         if (cached) return categorySlug ? cached.filter((product) => product.category_slug === categorySlug) : cached;
         let q = supabase.from('products').select('*').eq('is_active', true).is('parent_code', null).order('sort_order');
         if (categorySlug) q = q.eq('category_slug', categorySlug);
         const { data, error } = await q;
         if (error) throw error;
-        return (data ?? []) as unknown as Product[];
+        return (data ?? []) as unknown as CatalogItem[];
       } catch (error) {
         console.warn('[useProducts] remote failed, falling back to exported snapshot:', error);
         return fallbackProducts(categorySlug);
@@ -483,35 +483,25 @@ export function useProductVariants(groupId: string | undefined) {
   });
 }
 
-export function useProduct(id: string) {
-  const queryClient = useQueryClient();
-
-  // Reuse the catalog already rendered on the previous page. This makes the
-  // detail view paint immediately while React Query refreshes stale data in the background.
-  const cachedProduct = queryClient.getQueriesData<Product[]>({ queryKey: ['products'] })
-    .map(([, products]) => products?.find((product) => product.id === id))
-    .find((product): product is Product => Boolean(product));
-
-  return useQuery({
+// Card summaries must never stand in for full rules or checkout fields.
+export function productQuery(id: string) {
+  return {
     queryKey: ['product', id],
     queryFn: async () => {
       if (PUBLIC_SNAPSHOT_MODE || !supabaseConfigured) return (await fallbackProducts()).find(product => product.id === id) ?? null;
-      try {
-        const cached = await readPublicEdge<Product[]>(`product/${encodeURIComponent(id)}`);
-        if (cached) return cached[0] ?? null;
-        const { data, error } = await supabase.from('products').select('*').eq('id', id).eq('is_active', true).maybeSingle();
-        if (error) throw error;
-        return data as unknown as Product;
-      } catch (error) {
-        console.warn(`[useProduct] remote failed for ${id}, using cached product when available:`, error);
-        return cachedProduct;
-      }
+      const cached = await readPublicEdge<Product[]>(`product/${encodeURIComponent(id)}`);
+      if (cached) return cached[0] ?? null;
+      const { data, error } = await supabase.from('products').select('*').eq('id', id).eq('is_active', true).maybeSingle();
+      if (error) throw error;
+      return data as unknown as Product | null;
     },
     enabled: !!id,
-    initialData: cachedProduct,
-    initialDataUpdatedAt: cachedProduct ? 0 : undefined,
     staleTime: 20_000,
-  });
+  };
+}
+
+export function useProduct(id: string) {
+  return useQuery(productQuery(id));
 }
 
 export function useContents(kind?: ContentRow['kind'], limit?: number) {

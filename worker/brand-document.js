@@ -3,13 +3,20 @@ import { brandLogoUrl, defaultBrowserTitle } from "../shared/brand-logo.js";
 import { guestDeviceTag } from "../shared/guest-device.js";
 
 async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
+  const themeRead = readJson(origin + "/rest/v1/rpc/read_store_theme", {
+    method: "POST", headers: { apikey: publishableKey, "Content-Type": "application/json" }, body: "{}", timeout: 1500,
+  }).catch(() => null);
   const result = await readJson(origin + "/rest/v1/site_settings?select=key,value&key=in.(branding,announcement,brand,home_metrics)", {
     headers: { apikey: publishableKey }, timeout: 2000,
   });
   if (!result.ok) return null;
   const settings = Object.fromEntries(result.data.map(row => [row.key, row.value]));
   const branding = settings.branding ?? {};
+  // Theme is public. Never delay the announcement waiting for a slow theme read.
+  const theme = await Promise.race([themeRead, new Promise(resolve => setTimeout(resolve, 15))]);
+  const schedule = theme?.ok && theme.data;
   const metadata = {
+    theme: schedule?.mode ? { mode:schedule.mode, start:schedule.start, end:schedule.end } : undefined,
     logo: brandLogoUrl(branding, new URL(key.url).origin),
     title: branding.browser_title?.trim().slice(0,100) || defaultBrowserTitle,
     home: { announcement: settings.announcement ?? null, brandName: settings.brand?.name,
@@ -22,7 +29,7 @@ async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
 
 export async function readBrand(request, ctx, origin, publishableKey, readJson) {
   const cache = globalThis.caches?.default;
-  const key = new Request(new URL("/api/zpay/_store_document_v2",request.url));
+  const key = new Request(new URL("/api/zpay/_store_document_v3",request.url));
   const cached = await cache?.match(key).catch(() => null);
   const metadata = cached && await cached.json();
   if (metadata && Date.now() - metadata.updated < 20000) return metadata;
@@ -41,9 +48,9 @@ export function earlyReads(path, catalog) {
   const product = /^\/product\/([\w-]{1,100})\/?$/.exec(path);
   if (path !== '/' && !product) return '';
   const cachedCover = /^([a-f0-9]{24},[0-9]{3,4})$/.exec(catalog?.cover)?.[1] ?? '';
-  const resource = product ? 'product/' + product[1] : 'catalog';
+  const resource = product ? 'product/' + product[1] : 'cards';
   return `<script>(function(){
-    var reads=window.__storeReads={},item="${resource}",detail=item!=="catalog";
+    var reads=window.__storeReads={},item="${resource}",detail=item!=="cards";
     function preload(hint){
       var match=/^([a-f0-9]{24}),([0-9]{3,4})$/.exec(hint);
       if(match){
@@ -98,6 +105,10 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
   if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
   const response = rewriter.on("head",{element(element){
     let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
+    if (guest && brand?.theme && Date.now() - brand.updated < 20000) {
+      tags += '<script type="application/json" id="store-schedule">' +
+        JSON.stringify({ ...brand.theme, now: Date.now() }).replace(/</g, '\\u003c') + '</script>';
+    }
     if (tag) tags += '<meta name="store-guest" content="'+tag+'"'+
       (guest.seed ? ' data-seed="'+guest.seed+'"' : '')+'>';
     if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">';

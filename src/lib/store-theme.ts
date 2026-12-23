@@ -12,11 +12,24 @@ export function isDay(schedule: Schedule, now: number) {
   return start < end ? time >= start && time < end : time >= start || time < end;
 }
 
+function firstSchedule() {
+  const el = document.getElementById('store-schedule');
+  if (!el) return;
+  el.remove();
+  if (performance.now() > 15000 || location.pathname.startsWith('/admin')) return;
+  try {
+    const value = JSON.parse(el.textContent || '');
+    if (['day', 'night', 'auto'].includes(value?.mode) && typeof value.start === 'string' &&
+        typeof value.end === 'string' && Number.isFinite(value.now)) return value;
+  } catch { /* Use the live RPC. */ }
+}
+
 export function useStoreTheme() {
   return useQuery({
     queryKey: [cacheKey],
     queryFn: async (): Promise<Schedule> => {
-      const { data, error } = await supabase.rpc('read_store_theme', {});
+      const initial = firstSchedule();
+      const { data, error } = initial ? {data:initial, error:null} : await supabase.rpc('read_store_theme', {});
       if (error || !data?.mode) throw new Error('读取主题失败');
       const { mode, start, end, now } = data;
       const schedule = { mode, start, end, offset: now - Date.now() };
