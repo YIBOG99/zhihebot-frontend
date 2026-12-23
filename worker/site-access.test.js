@@ -71,6 +71,9 @@ test('public built assets need no database, but unknown and private paths stay g
     ['/whale-tab-v1.png','image/png'],
     ['/favicon-whale-v2.png','image/png'],
     ['/apple-touch-icon.png','image/png'],
+    ['/apple-touch-icon-180x180.png','image/png'],
+    ['/apple-touch-icon-precomposed.png','image/png'],
+    ['/apple-touch-icon-180x180-precomposed.png','image/png'],
     ['/favicon.ico','image/x-icon'],
   ]) {
     const assets = {ASSETS:{fetch:()=>new Response('public', {headers:{'Content-Type':mime}})}};
