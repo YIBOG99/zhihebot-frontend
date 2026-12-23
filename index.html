@@ -17,6 +17,36 @@
         color-scheme: dark;
       }
     </style>
+    <script>
+      // A new HTML document can reach an edge before its fingerprinted entry.
+      // Recover only before the public store mounts, never replay a transaction.
+      (function () {
+        if (!/^\/(?:product\/[\w-]+|category\/[\w-]+|orders\/lookup|faq|guides|tutorials|blog|policies)?\/?$/.test(location.pathname)) return;
+        window.addEventListener('error', function (event) {
+          var script = event.target;
+          if (!(script instanceof HTMLScriptElement) || script.type !== 'module' ||
+              !/^\/assets\/index-[\w-]+\.js$/.test(script.getAttribute('src') || '')) return;
+          var key = 'store-entry-retry';
+          try {
+            if (Date.now() - Number(sessionStorage.getItem(key)) < 60000) return;
+            sessionStorage.setItem(key, String(Date.now()));
+          } catch (_) { return; }
+          setTimeout(function () {
+            var root = document.getElementById('root');
+            if (!root || root.hasChildNodes()) return;
+            var controller = new AbortController();
+            var timeout = setTimeout(function () { controller.abort(); }, 5000);
+            fetch(script.src, {cache:'reload', signal:controller.signal})
+              .then(function (r) { return r.arrayBuffer(); })
+              .catch(function () {})
+              .finally(function () {
+                clearTimeout(timeout);
+                if (!root.hasChildNodes()) location.reload();
+              });
+          }, 2500);
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
