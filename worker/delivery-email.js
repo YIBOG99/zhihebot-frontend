@@ -38,7 +38,7 @@ export function deliveryEmail(job) {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0d0a15"><tr><td align="center" style="padding:16px 8px">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;border:1px solid #493568;border-radius:20px;background:#181422;overflow:hidden">
     <tr><td style="padding:20px;background:#7547d6;background-image:linear-gradient(110deg,#5a62ef,#a34de7,#d83b90);color:#fff">
-    <img src="${SITE_URL}/brand-logo.svg" alt="" width="40" height="40" style="vertical-align:middle;border-radius:10px;margin-right:10px">
+    <img src="${SITE_URL}/brand-logo.svg?v=whale-1" alt="" width="60" height="37" style="vertical-align:middle;margin-right:10px">
     <strong style="font-size:25px;vertical-align:middle">智核商店</strong>
     <div style="margin-top:10px;letter-spacing:1px;font-size:12px">交付完成 · DELIVERED</div>
     </td></tr><tr><td style="padding:20px">

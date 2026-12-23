@@ -3,7 +3,7 @@
 /** 首页主视觉背景（16:9 深色赛博网格光斑） */
 export const HERO_BG = 'https://g.cdn.meoo.host/s5lynl8068w5/ai-images/hero.png?auth_key=9cb2637e6e5e8c886ab3d8a00519badc5ba9313ebe0705b8c08ed3bda761306b';
 
-/** 全站默认 Logo / 应用图标（网站自有静态资源，供品牌回退与标签页图标共用） */
+/** 全站默认 Logo，标签页另用透明方形画布图标 */
 export { defaultLogo as APP_ICON } from '../../shared/brand-logo.js';
 
 /** 商品封面占位图（霓虹闪电，1:1） */

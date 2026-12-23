@@ -6,6 +6,8 @@ export function publicAssetType(path) {
   if (/^\/catalog-preview\/[a-f0-9]{24}(?:-320|-640)?\.webp$/.test(path) ||
       path === '/brand-shop-192.webp' || path === '/visuals/event-horizon.webp') return /^image\/webp$/;
   if (path === '/brand-logo.svg' || path === '/visuals/day-orbits.svg') return /^image\/svg\+xml$/;
+  if (path === '/whale-tab-v1.png') return /^image\/png$/;
+  if (path === '/favicon.ico') return /^image\/(?:x-icon|vnd\.microsoft\.icon)$/;
 }
 
 export async function publicAsset(request, env, type) {

@@ -161,10 +161,6 @@
     & .home-hero-copy > div:last-child {margin-top:1rem}
   }
   @media (max-width: 374px) {
-    & .store-header > div:first-child {gap:.4rem;padding-inline:.75rem}
-    & .store-header > div:first-child > a {gap:.5rem}
-    & .store-header .store-lookup-link {padding-inline:.6rem}
-    & .store-header a[href="/"] .truncate + span {font-size:.53rem;letter-spacing:.09em;white-space:nowrap}
     & .home-hero-copy > div:last-child {gap:.5rem}
     & .home-hero-copy > div:last-child > span {display:none}
   }

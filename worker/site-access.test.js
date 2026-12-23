@@ -68,6 +68,8 @@ test('public built assets need no database, but unknown and private paths stay g
     ['/catalog-preview/868a04859b12ba4a8f7b1a7e-640.webp','image/webp'],
     ['/visuals/event-horizon.webp','image/webp'],
     ['/brand-shop-192.webp','image/webp'],
+    ['/whale-tab-v1.png','image/png'],
+    ['/favicon.ico','image/x-icon'],
   ]) {
     const assets = {ASSETS:{fetch:()=>new Response('public', {headers:{'Content-Type':mime}})}};
     assert.equal(await (await worker.fetch(request(path,'192.0.2.54'),assets,{})).text(), 'public');
@@ -157,4 +159,17 @@ test('only failed document reads reload, never a denial, API request or payment'
   const denied = await load('/');
   assert.equal(denied.status,403);
   assert.doesNotMatch(await denied.text(),/refresh|store-guest/);
+});
+
+test('the default whale uses its own tab icon while custom logos keep their version', async () => {
+  const {brandIconUrl, brandLogoUrl, defaultFavicon, defaultLogo} = await import('../shared/brand-logo.js');
+  const origin = 'https://zhihebot.shop';
+  for (const logo_url of [undefined, defaultLogo, origin + defaultLogo, 'https://unnhilwpomxssywtsarw.supabase.co/storage/v1/object/public/product-images/products/1796627338890-rsnk2c.png']) {
+    const brand = {logo_url, logo_version:'whale-1'};
+    assert.equal(brandLogoUrl(brand, origin), defaultLogo);
+    assert.equal(brandIconUrl(brand, origin), defaultFavicon);
+  }
+  assert.notEqual(defaultFavicon, defaultLogo);
+  const custom = {logo_url:'/custom.png',logo_version:'next'};
+  assert.equal(brandIconUrl(custom, origin), origin + '/custom.png?_brand_v=next');
 });

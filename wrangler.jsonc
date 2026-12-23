@@ -8,7 +8,8 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/*", "!/assets/*", "!/catalog-preview/*", "!/visuals/event-horizon.webp",
-      "!/visuals/day-orbits.svg", "!/brand-logo.svg", "!/brand-shop-192.webp"
+      "!/visuals/day-orbits.svg", "!/brand-logo.svg", "!/brand-shop-192.webp",
+      "!/whale-tab-v1.png", "!/favicon.ico"
     ]
   },
   "build": {

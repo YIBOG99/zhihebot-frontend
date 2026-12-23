@@ -80,7 +80,7 @@ export function AuthCallbackPage() {
   return (
     <main className="min-h-[70vh] flex items-center justify-center px-4 py-16">
       <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center overflow-hidden">
+        <div className="mx-auto mb-5 flex h-12 items-center justify-center">
           <BrandLogo size={48} rounded="full" />
         </div>
         {failed ? <AlertCircle size={28} className="mx-auto mb-3 text-destructive" /> :

@@ -1,5 +1,5 @@
 import { cachedHomeCatalog } from "./storefront-public.js";
-import { brandLogoUrl, defaultBrowserTitle } from "../shared/brand-logo.js";
+import { brandLogoUrl, brandIconUrl, defaultLogo, defaultBrowserTitle } from "../shared/brand-logo.js";
 import { guestDeviceTag } from "../shared/guest-device.js";
 
 async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
@@ -12,12 +12,14 @@ async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
   if (!result.ok) return null;
   const settings = Object.fromEntries(result.data.map(row => [row.key, row.value]));
   const branding = settings.branding ?? {};
+  const siteOrigin = new URL(key.url).origin;
   // Theme is public. Never delay the announcement waiting for a slow theme read.
   const theme = await Promise.race([themeRead, new Promise(resolve => setTimeout(resolve, 15))]);
   const schedule = theme?.ok && theme.data;
   const metadata = {
     theme: schedule?.mode ? { mode:schedule.mode, start:schedule.start, end:schedule.end } : undefined,
-    logo: brandLogoUrl(branding, new URL(key.url).origin),
+    logo: brandLogoUrl(branding, siteOrigin),
+    icon: brandIconUrl(branding, siteOrigin),
     title: branding.browser_title?.trim().slice(0,100) || defaultBrowserTitle,
     home: { announcement: settings.announcement ?? null, brandName: settings.brand?.name,
       motion: settings.home_metrics?.horizon_motion !== false },
@@ -29,7 +31,7 @@ async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
 
 export async function readBrand(request, ctx, origin, publishableKey, readJson) {
   const cache = globalThis.caches?.default;
-  const key = new Request(new URL("/api/zpay/_store_document_v3",request.url));
+  const key = new Request(new URL("/api/zpay/_store_document_v4",request.url));
   const cached = await cache?.match(key).catch(() => null);
   const metadata = cached && await cached.json();
   if (metadata && Date.now() - metadata.updated < 20000) return metadata;
@@ -103,6 +105,7 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
     element.append('<script type="application/json" id="store-catalog">' + catalog.json + '</script>', {html:true});
   }});
   if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
+  if (brand?.icon) rewriter.on('link[rel="icon"]',{element(element){ element.setAttribute("href", brand.icon); }});
   const response = rewriter.on("head",{element(element){
     let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
     if (guest && brand?.theme && Date.now() - brand.updated < 20000) {
@@ -113,10 +116,10 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
       (guest.seed ? ' data-seed="'+guest.seed+'"' : '')+'>';
     if (home) tags += '<link rel="preload" as="image" href="/visuals/event-horizon.webp">';
     tags += earlyReads(new URL(request.url).pathname, catalog);
-    if (brand) {
-      const logo = escapeAttribute(brand.logo);
-      tags += '<link rel="preload" as="image" data-brand fetchpriority="high" href="'+logo+'"><link rel="icon" href="'+logo+'">';
-      if (home) tags += '<script type="application/json" id="store-home-bootstrap">' +
+    const logo = escapeAttribute(brand?.logo ?? defaultLogo);
+    tags += '<link rel="preload" as="image" data-brand fetchpriority="high" href="'+logo+'">';
+    if (home && brand) {
+      tags += '<script type="application/json" id="store-home-bootstrap">' +
         JSON.stringify(brand.home).replace(/</g, '\\u003c') + '</script>';
     }
     element.prepend(tags,{html:true});

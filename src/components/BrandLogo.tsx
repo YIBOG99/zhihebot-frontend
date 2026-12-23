@@ -10,22 +10,28 @@ interface Props {
 }
 
 const FALLBACK_NAME = '智核商店';
-export function BrandLogo({ size = 32, rounded = 'lg', className }: Props) {
+const whaleUrl = new URL(APP_ICON, location.origin).href;
+
+export function BrandLogo(props: Props) {
   const { data: settings } = useSiteSettings();
-  const name = settings?.branding?.name;
+  const imageUrl = settings ? brandLogoUrl(settings.branding ?? {}) : initialLogo;
+  return <BrandImage {...props} imageUrl={imageUrl} label={settings?.branding?.name?.trim() || FALLBACK_NAME} />;
+}
+
+// Also used before guest access is resolved, without fetching any settings.
+export function BrandImage({ size = 32, rounded = 'lg', className, imageUrl = initialLogo ?? whaleUrl, label = '' }:
+  Props & { imageUrl?: string; label?: string }) {
   const [brokenUrl, setBrokenUrl] = useState<string>();
-  const label = (name || FALLBACK_NAME).trim();
+  const src = brokenUrl === imageUrl ? whaleUrl : imageUrl;
+  const whale = src === whaleUrl;
   const radius = rounded === 'full' ? 'rounded-full' : 'rounded-xl';
 
-  const imageUrl = settings ? brandLogoUrl(settings.branding ?? {}) : initialLogo;
-  if (!imageUrl) return <span aria-hidden className="shrink-0" style={{ width: size, height: size }} />;
-
   return (
-    <img src={brokenUrl === imageUrl ? APP_ICON : imageUrl} alt={label} width={size} height={size}
+    <img src={src} alt={label} width={whale ? Math.round(size * 192 / 117) : size} height={size}
       decoding="async" fetchPriority={size >= 40 ? 'high' : 'auto'}
       onError={() => setBrokenUrl(imageUrl)}
-      style={{ width: size, height: size }}
-      className={['shrink-0 object-cover', radius, className].filter(Boolean).join(' ')} />
+      style={whale ? undefined : { width: size, height: size }}
+      className={['shrink-0 object-contain', whale ? 'brand-whale' : radius, className].filter(Boolean).join(' ')} />
   );
 }
 

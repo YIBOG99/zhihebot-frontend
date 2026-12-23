@@ -6,6 +6,7 @@ import { guestDeviceTag } from '../../shared/guest-device.js';
 import { purchaseDevice } from '@/lib/device-fingerprint';
 import { supabase } from '@/supabase/client';
 import { createFileRoute, Outlet } from '@tanstack/react-router';
+import { BrandImage } from '@/components/BrandLogo';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
 import { AnnouncementDialog } from '@/components/AnnouncementDialog';
@@ -108,7 +109,7 @@ function StoreLayout() {
   if (loading || check.identity !== identity || check.status !== 200) return (
     <div data-theme={day ? "day" : undefined} className="storefront-shell min-h-screen" aria-busy="true" aria-label="智核商店">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8" aria-hidden="true">
-        <img src="/brand-shop-192.webp" width="42" height="42" alt="" className="rounded-full" />
+        <BrandImage size={42} rounded="full" className="store-brand-mark" />
         <span className="text-lg font-bold">智核商店</span>
       </div>
       {check.identity === identity && check.status === 503 && (

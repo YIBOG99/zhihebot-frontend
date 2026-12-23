@@ -1,4 +1,5 @@
 import { adminOrderFilter, orderContains } from '@/lib/admin-order-search';
+import { BrandLogo } from '@/components/BrandLogo';
 import { ThemeSettings } from '@/components/admin/ThemeSettings';
 import { productCover, productCoverSet, recoverProductCover } from '@/lib/product-cover';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
@@ -99,7 +100,7 @@ export function AdminPage() {
     <div className="admin-glass min-h-screen bg-background">
       <header className="admin-masthead">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 font-semibold"><LayoutDashboard size={19} aria-hidden="true" />智核 · 后台</div>
+          <div className="flex items-center gap-3 font-semibold"><BrandLogo size={24} />智核 · 后台</div>
           <div className="flex items-center gap-3">
             {(railEdges.before || railEdges.after) && <div className="admin-rail-controls">
               <button type="button" aria-label="向左滚动后台导航" aria-controls="admin-module-nav" disabled={!railEdges.before} onClick={() => scrollRail(-1)}><ChevronLeft size={16} /></button>

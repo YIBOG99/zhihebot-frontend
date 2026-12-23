@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useSiteSettings } from '@/lib/queries';
-import { brandLogoUrl, defaultBrowserTitle } from '@/lib/branding';
+import { brandIconUrl, defaultBrowserTitle } from '@/lib/branding';
 
 export function FaviconSync() {
   const { data: settings } = useSiteSettings();
@@ -14,7 +14,7 @@ export function FaviconSync() {
       icon.rel = 'icon';
       document.head.appendChild(icon);
     }
-    const href = brandLogoUrl(brand ?? {});
+    const href = brandIconUrl(brand ?? {});
     if (icon.href !== href) icon.href = href;
     document.title = brand?.browser_title?.trim() || defaultBrowserTitle;
   }, [brand, settings]);

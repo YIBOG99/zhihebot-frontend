@@ -95,7 +95,7 @@ export function LoginPage() {
     <div className="min-h-screen bg-background flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center overflow-hidden">
+          <div className="mx-auto mb-4 flex h-12 items-center justify-center">
             <BrandLogo size={48} rounded="full" />
           </div>
           <h1 className="text-2xl font-bold text-foreground">登录{brandName}</h1>

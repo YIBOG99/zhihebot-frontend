@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { ImageIcon, Loader2 } from 'lucide-react';
 import { ImageUploadField } from '@/components/ImageUploadField';
+import { brandIconUrl } from '@/lib/branding';
 import { BrandLogo } from '@/components/BrandLogo';
 import { readSiteSetting, patchSiteSetting, useInvalidateSettings } from '@/lib/queries';
 import type { BrandingConfig } from '@/lib/types';
@@ -71,12 +72,8 @@ export function BrandConfigCard() {
 
       {/* 当前效果预览 */}
       <div className="mb-5 flex items-center gap-3 rounded-lg border border-border bg-input/40 px-4 py-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-          <BrandLogo size={32} />
-        </span>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full">
-          <BrandLogo size={28} rounded="full" />
-        </span>
+        <BrandLogo size={32} />
+        <img src={brandIconUrl(cfg)} alt="浏览器标签页图标" width={22} height={22} className="size-[22px] shrink-0 object-contain" />
         <span className="truncate text-sm font-semibold text-foreground">{cfg.name?.trim() || '智核'}</span>
         {cfg.tagline?.trim() && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{cfg.tagline}</span>}
         <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">实际显示效果</span>
@@ -90,7 +87,7 @@ export function BrandConfigCard() {
             <p className="mt-2 text-[11px] text-warning">未上传时使用站点默认 Logo。</p>
           )}
           <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-            建议使用<b className="text-foreground">正方形 WebP 或透明 PNG</b>，尺寸不低于 200×200；过小的图在顶栏会发虚。支持 JPG/PNG/WebP，≤ 5 MB。
+            建议使用<b className="text-foreground">透明背景的 WebP 或 PNG</b>，宽度建议至少 192 像素。支持 JPG/PNG/WebP，≤ 5 MB。
           </p>
         </div>
 
