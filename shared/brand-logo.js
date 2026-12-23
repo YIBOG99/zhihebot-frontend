@@ -1,6 +1,6 @@
 const originalShopLogo = "https://unnhilwpomxssywtsarw.supabase.co/storage/v1/object/public/product-images/products/1796627338890-rsnk2c.png";
 export const defaultLogo = "/brand-shop-192.webp?v=whale-1";
-export const defaultFavicon = "/whale-tab-v1.png";
+export const defaultFavicon = "/favicon-whale-v2.png";
 export const defaultBrowserTitle = "智核商店 · 精选数字商品与数字权益";
 
 /** @param {{logo_url?: string, logo_version?: string}} brand @param {string} origin */

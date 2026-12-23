@@ -69,6 +69,8 @@ test('public built assets need no database, but unknown and private paths stay g
     ['/visuals/event-horizon.webp','image/webp'],
     ['/brand-shop-192.webp','image/webp'],
     ['/whale-tab-v1.png','image/png'],
+    ['/favicon-whale-v2.png','image/png'],
+    ['/apple-touch-icon.png','image/png'],
     ['/favicon.ico','image/x-icon'],
   ]) {
     const assets = {ASSETS:{fetch:()=>new Response('public', {headers:{'Content-Type':mime}})}};

@@ -16,6 +16,8 @@ export function FaviconSync() {
     }
     const href = brandIconUrl(brand ?? {});
     if (icon.href !== href) icon.href = href;
+    const touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (touch) touch.href = href === brandIconUrl({}) ? "/apple-touch-icon.png?v=whale-2" : href;
     document.title = brand?.browser_title?.trim() || defaultBrowserTitle;
   }, [brand, settings]);
 
