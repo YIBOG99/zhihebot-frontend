@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { storefrontPublic } from './storefront-public.js';
+import { storefrontPublic, cachedHomeCatalog } from './storefront-public.js';
 import { earlyReads } from './brand-document.js';
 import previews from '../src/lib/catalog-previews.json' with { type: 'json' };
 
@@ -20,7 +20,7 @@ test('catalog freshness is independent of browser and CDN TTL overrides', async 
   let calls = 0;
   const read = query => storefrontPublic(new Request('https://store.test/api/zpay/storefront/catalog?' + query),
     { waitUntil() {} }, 'https://database.test', 'public', async () => ({
-      ok: true, data: [{ is_hot: true, cover_url: 'https://' + url, price: ++calls }],
+      ok: true, data: [{ is_hot: true, cover_url: 'https://' + url, title: '</script><b>', price: ++calls }],
     }));
   for (const state of ['miss', 'hit']) {
     const response = await read(state);
@@ -30,7 +30,14 @@ test('catalog freshness is independent of browser and CDN TTL overrides', async 
     assert.equal((await response.json())[0].price, 1);
   }
   assert.equal(entries.size, 1);
+  const home = new Request('https://store.test/');
+  const snapshot = await cachedHomeCatalog(home);
+  assert.equal(snapshot.json.includes('<'), false);
+  assert.equal(JSON.parse(snapshot.json)[0].title, '</script><b>');
+  assert.doesNotMatch(earlyReads('/', snapshot), /read\(item\)/);
+  assert.match(earlyReads('/', snapshot), /preload\("[a-f0-9]{24},/);
   entries.values().next().value.headers.set('X-Store-Time', String(Date.now() - 21000));
+  assert.equal(await cachedHomeCatalog(home), undefined);
   assert.equal((await (await read('stale')).json())[0].price, 2);
 });
 

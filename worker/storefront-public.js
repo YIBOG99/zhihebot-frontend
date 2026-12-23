@@ -36,6 +36,26 @@ const endpoints = {
   '/api/zpay/storefront/metrics': { path: 'rpc/store_public_metrics', ttl: 0, method: 'POST' },
 };
 
+async function freshEntry(cache, key, ttl) {
+  const cached = await cache?.match(key).catch(() => undefined);
+  const stored = Number(cached?.headers.get('X-Store-Time'));
+  if (cached && stored > 0 && Date.now() - stored < ttl * 1000) return cached;
+}
+
+// On a cache hit the public catalog can travel with the already approved
+// homepage. Never wait for the database or inline arbitrarily large catalogs.
+export async function cachedHomeCatalog(request) {
+  const path = '/api/zpay/storefront/catalog';
+  const key = new Request(new URL(path + '?snapshot=2', request.url));
+  const cached = await freshEntry(globalThis.caches?.default, key, endpoints[path].ttl);
+  if (!cached) return;
+  const bytes = await cached.arrayBuffer();
+  if (bytes.byteLength > 192 * 1024) return;
+  const text = new TextDecoder().decode(bytes);
+  if (!text.startsWith('[')) return;
+  return { json: text.replace(/</g, '\\u003c'), cover: cached.headers.get('X-Store-Cover') };
+}
+
 export async function storefrontPublic(request, context, origin, publishableKey, readJson) {
   const started = Date.now();
   const url = new URL(request.url);
@@ -53,10 +73,8 @@ export async function storefrontPublic(request, context, origin, publishableKey,
   url.search = '?snapshot=2';
   const cacheKey = new Request(url);
   const cache = route.ttl > 0 ? globalThis.caches?.default : undefined;
-  const cached = await cache?.match(cacheKey).catch(() => undefined);
-  const stored = Number(cached?.headers.get('X-Store-Time'));
-  if (cached && stored > 0 && Date.now() - stored < route.ttl * 1000)
-    return clientResponse(cached, 'hit', started);
+  const cached = await freshEntry(cache, cacheKey, route.ttl);
+  if (cached) return clientResponse(cached, 'hit', started);
 
   try {
     const upstream = await readJson(origin + '/rest/v1/' + route.path, {

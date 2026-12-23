@@ -19,6 +19,16 @@ export const PRODUCT_IMAGE_BUCKET_ID = PRODUCT_IMAGE_BUCKET_NAME;
 async function readPublicEdge<T>(resource: 'categories' | 'catalog' | 'metrics' | `product/${string}` | `variants/${string}`): Promise<T | undefined> {
   if (!import.meta.env.PROD) return undefined;
   try {
+    const snapshot = resource === 'catalog' && document.getElementById('store-catalog');
+    if (snapshot) {
+      snapshot.remove();
+      if (performance.now() < 15_000) {
+        try {
+          const rows = JSON.parse(snapshot.textContent || '');
+          if (Array.isArray(rows)) return rows as T;
+        } catch { /* Retry the public API below. */ }
+      }
+    }
     // Consume the document's early read once. Never reuse it on later navigation.
     const reads = (window as Window & { __storeReads?: Record<string, Promise<unknown>> }).__storeReads;
     const pending = reads?.[resource];
