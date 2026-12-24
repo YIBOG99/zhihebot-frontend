@@ -213,3 +213,47 @@ test('icon links are correct before scripts, unchanged on hydration and reversib
     assert.deepEqual(attrs, original);
   }
 });
+
+test('iPhone tab icon workaround is optional, reversible and limited to the bare home document', async t => {
+  const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1';
+  let denied = false;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/site_settings?')) return Response.json([]);
+    if (url.endsWith('/read_store_theme')) return Response.json(null);
+    return Response.json(denied);
+  });
+  function load(path, cookie = '', headers = {}) {
+    const req = new Request('https://zhihebot.shop' + path, {headers: {
+      'CF-Connecting-IP':'192.0.2.70', 'User-Agent':ua, Accept:'text/html', Cookie:cookie, ...headers,
+    }});
+    req.cf = {};
+    return worker.fetch(req,env,{waitUntil(){}});
+  }
+  assert.equal((await load('/')).status,200);
+  const enabled = await load('/?safari-icon=enable');
+  assert.equal(enabled.status,302);
+  assert.equal(enabled.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(enabled.headers.get('Location'),'/?icon=whale48');
+  const set = enabled.headers.get('Set-Cookie');
+  assert.match(set,/Max-Age=2592000; Path=\/; Secure; HttpOnly; SameSite=Lax/);
+  const cookie = 'other=1; ' + set.split(';')[0];
+  const repeat = await load('/',cookie);
+  assert.equal(repeat.headers.get('Location'),'/?icon=whale48');
+  assert.equal(repeat.headers.has('Set-Cookie'),false);
+  for (const path of ['/?icon=whale48','/?ref=AB12','/?safari-icon=enable&code=abc','/product/test','/orders/lookup','/pay/return?order=1']) {
+    const result = await load(path,cookie);
+    assert.equal(result.status,200,path);
+    assert.equal(result.headers.has('Set-Cookie'),false,path);
+  }
+  for (const headers of [
+    {'User-Agent':ua.replaceAll('iPhone','iPad')}, {'User-Agent':ua.replace('Version/', 'CriOS/')},
+    {'Sec-Purpose':'prefetch'}, {'Sec-Fetch-Dest':'iframe'}, {Accept:'application/json'},
+  ]) assert.equal((await load('/',cookie,headers)).status,200);
+  const reset = await load('/?safari-icon=reset',cookie);
+  assert.equal(reset.headers.get('Location'),'/');
+  assert.match(reset.headers.get('Set-Cookie'),/Max-Age=0;/);
+  denied = true;
+  const blocked = await load('/', cookie, {'CF-Connecting-IP': '192.0.2.71'});
+  assert.equal(blocked.status,403);
+  assert.equal(blocked.headers.has('Location'), false);
+});

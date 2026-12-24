@@ -2,7 +2,7 @@ import { answerStoreQuestion } from "./store-assistant.js";
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
 import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
-import { brandDocument, readBrand } from "./brand-document.js";
+import { brandDocument, readBrand, safariHomeRedirect } from "./brand-document.js";
 import { publicAsset, publicAssetType } from "./public-assets.js";
 import { storefrontPublic } from "./storefront-public.js";
 import { deliveryEmail } from "./delivery-email.js";
@@ -311,9 +311,10 @@ export default {
   // always prefers its existing local device and rechecks any mismatch.
   const guestPage=publicPage.test(path) && documentRequest && !request.headers.has("Authorization") && !request.headers.has("X-Purchase-Device");
   const existing=guestPage ? deviceCookie(request) : undefined;
+  const homeRedirect=guestPage && safariHomeRedirect(request,url);
   const seed=guestPage && !existing ? Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,"0")).join("") : undefined;
   // Fetch only public branding in parallel. The document still requires access approval.
-  const pageBrand=publicPage.test(path) && documentRequest
+  const pageBrand=!homeRedirect && publicPage.test(path) && documentRequest
    ? readBrand(request,ctx,SUPABASE_URL,PUBLIC_KEY,readJson).catch(()=>null) : undefined;
   const accessStarted=Date.now();
   if(!["/api/zpay/notify","/api/chpay/notify","/api/zpay/quick/notify"].includes(path)){
@@ -330,6 +331,7 @@ export default {
     return json({message:"访问校验暂时不可用，请稍后重试"},503);
    }
   }
+  if(homeRedirect)return homeRedirect;
   const accessTiming="store_access;dur="+(Date.now()-accessStarted);
   if(path==="/api/zpay/assistant"){
    if(request.method!=="POST")return json({message:"请求方式无效"},405);

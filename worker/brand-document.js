@@ -2,6 +2,32 @@ import { cachedHomeCatalog } from "./storefront-public.js";
 import { brandLogoUrl, brandIconUrl, syncIconLink, defaultLogo, defaultBrowserTitle } from "../shared/brand-logo.js";
 import { guestDeviceTag } from "../shared/guest-device.js";
 
+// Some iPhone tab overviews keep the icon associated with the original page
+// URL. Only opt-in browsers use the fresh URL; sharing it never opts anyone in.
+export function safariHomeRedirect(request, url) {
+  if (url.pathname !== '/' || url.protocol !== 'https:') return;
+  const enable = url.search === '?safari-icon=enable';
+  const reset = url.search === '?safari-icon=reset';
+  if (!enable && !reset && url.search) return;
+  const headers = request.headers;
+  const cookie = '__Host-zh_tab_icon';
+  if (!enable && !reset && !headers.get('Cookie')?.split(';').some(c => c.trim() === cookie + '=whale48')) return;
+  if (!/\biPhone\b.*\bVersion\/.*\bMobile\/.*\bSafari\//.test(headers.get('User-Agent') ?? '')) return;
+  if ((headers.get('Sec-Fetch-Dest') ?? 'document') !== 'document' ||
+      /prefetch/i.test(headers.get('Sec-Purpose') || headers.get('Purpose') || '')) return;
+
+  const response = new Response(null, {status: 302, headers: {
+    Location: reset ? '/' : '/?icon=whale48',
+    'Cache-Control': 'private, no-store',
+    'Vary': 'Cookie, User-Agent',
+  }});
+  if (enable || reset) {
+    const value = reset ? '; Max-Age=0' : 'whale48; Max-Age=2592000';
+    response.headers.set('Set-Cookie', cookie + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax');
+  }
+  return response;
+}
+
 async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
   const themeRead = readJson(origin + "/rest/v1/rpc/read_store_theme", {
     method: "POST", headers: { apikey: publishableKey, "Content-Type": "application/json" }, body: "{}", timeout: 1500,
