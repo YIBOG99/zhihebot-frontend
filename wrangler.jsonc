@@ -9,7 +9,8 @@
     "run_worker_first": [
       "/*", "!/assets/*", "!/catalog-preview/*", "!/visuals/event-horizon.webp",
       "!/visuals/day-orbits.svg", "!/brand-logo.svg", "!/brand-shop-192.webp",
-      "!/apple-touch-icon.png", "!/apple-touch-icon-180x180.png", "!/apple-touch-icon-precomposed.png", "!/apple-touch-icon-180x180-precomposed.png", "!/favicon-whale-v2.png", "!/whale-tab-v1.png", "!/favicon.ico"
+      "!/apple-touch-icon.png", "!/apple-touch-icon-180x180.png", "!/apple-touch-icon-precomposed.png", "!/apple-touch-icon-180x180-precomposed.png",
+      "!/favicon-48x48.png", "!/favicon-whale-v2.png", "!/whale-tab-v1.png", "!/favicon.ico"
     ]
   },
   "build": {

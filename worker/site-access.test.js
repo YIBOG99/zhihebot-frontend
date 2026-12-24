@@ -68,6 +68,7 @@ test('public built assets need no database, but unknown and private paths stay g
     ['/catalog-preview/868a04859b12ba4a8f7b1a7e-640.webp','image/webp'],
     ['/visuals/event-horizon.webp','image/webp'],
     ['/brand-shop-192.webp','image/webp'],
+    ['/favicon-48x48.png','image/png'],
     ['/whale-tab-v1.png','image/png'],
     ['/favicon-whale-v2.png','image/png'],
     ['/apple-touch-icon.png','image/png'],
@@ -100,7 +101,7 @@ test('guest approval on public documents matches the device actually checked and
   });
   class Rewriter {
     on(tag, spec) {
-      if (tag === 'head') spec.element({prepend: tags => {this.tags = tags;}});
+      if (tag === 'title') spec.element({setInnerContent() {}, after: tags => {this.tags = tags;}});
       return this;
     }
     transform(asset) { return new Response(this.tags, {headers:asset.headers}); }
@@ -177,4 +178,38 @@ test('the default whale uses its own tab icon while custom logos keep their vers
   assert.notEqual(defaultFavicon, defaultLogo);
   const custom = {logo_url:'/custom.png',logo_version:'next'};
   assert.equal(brandIconUrl(custom, origin), origin + '/custom.png?_brand_v=next');
+});
+
+test('icon links are correct before scripts, unchanged on hydration and reversible for custom branding', async () => {
+  const {readFileSync} = await import('node:fs');
+  const {brandIconUrl, defaultFavicon, syncIconLink} = await import('../shared/brand-logo.js');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const origin = 'https://zhihebot.shop';
+  const legacy = 'https://unnhilwpomxssywtsarw.supabase.co/storage/v1/object/public/product-images/products/1796627338890-rsnk2c.png?_brand_v=old';
+  assert.equal(brandIconUrl({logo_url:legacy}, origin), defaultFavicon);
+  for (const [rel, size] of [['icon',48], ['apple-touch-icon',180]]) {
+    const tags = [...html.matchAll(/<link\s[^>]*>/g)].filter(m => m[0].includes('rel="' + rel + '"'));
+    assert.equal(tags.length, 1);
+    assert.ok(tags[0].index < html.indexOf('<title>') && tags[0].index < html.indexOf('<script'));
+    const attrs = Object.fromEntries([...tags[0][0].matchAll(/(\w+)="([^"]+)"/g)].map(m => [m[1], m[2]]));
+    const original = {...attrs};
+    assert.equal(attrs.type, 'image/png');
+    assert.equal(attrs.sizes, size + 'x' + size);
+    const png = readFileSync(new URL('../public' + attrs.href, import.meta.url));
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+    assert.equal(png[25], 6); // PNG with alpha channel
+    let writes = 0;
+    const link = {
+      getAttribute: name => attrs[name] ?? null,
+      setAttribute(name, value) { writes++; attrs[name] = value; },
+      removeAttribute(name) { writes++; delete attrs[name]; },
+    };
+    syncIconLink(link, defaultFavicon);
+    assert.equal(writes, 0);
+    syncIconLink(link, origin + '/custom.webp');
+    assert.deepEqual(attrs, {rel, href:origin + '/custom.webp'});
+    syncIconLink(link, defaultFavicon);
+    assert.deepEqual(attrs, original);
+  }
 });

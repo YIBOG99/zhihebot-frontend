@@ -1,7 +1,7 @@
 import { brandLogoUrl as resolveBrandLogo, brandIconUrl as resolveBrandIcon } from '../../shared/brand-logo.js';
 import type { BrandingConfig } from '@/lib/types';
 
-export { defaultBrowserTitle } from '../../shared/brand-logo.js';
+export { defaultBrowserTitle, syncIconLink } from '../../shared/brand-logo.js';
 export const initialLogo = document.querySelector<HTMLLinkElement>('link[rel="preload"][as="image"][data-brand]')?.href;
 
 export function brandLogoUrl(brand: BrandingConfig): string {
@@ -9,5 +9,5 @@ export function brandLogoUrl(brand: BrandingConfig): string {
 }
 
 export function brandIconUrl(brand: BrandingConfig): string {
-  return new URL(resolveBrandIcon(brand, location.origin), location.origin).href;
+  return resolveBrandIcon(brand, location.origin);
 }

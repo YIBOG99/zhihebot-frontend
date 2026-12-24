@@ -1,5 +1,5 @@
 import { cachedHomeCatalog } from "./storefront-public.js";
-import { brandLogoUrl, brandIconUrl, defaultFavicon, defaultLogo, defaultBrowserTitle } from "../shared/brand-logo.js";
+import { brandLogoUrl, brandIconUrl, syncIconLink, defaultLogo, defaultBrowserTitle } from "../shared/brand-logo.js";
 import { guestDeviceTag } from "../shared/guest-device.js";
 
 async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
@@ -31,7 +31,7 @@ async function refreshMetadata(key, cache, origin, publishableKey, readJson) {
 
 export async function readBrand(request, ctx, origin, publishableKey, readJson) {
   const cache = globalThis.caches?.default;
-  const key = new Request(new URL("/api/zpay/_store_document_v5",request.url));
+  const key = new Request(new URL("/api/zpay/_store_document_v6",request.url));
   const cached = await cache?.match(key).catch(() => null);
   const metadata = cached && await cached.json();
   if (metadata && Date.now() - metadata.updated < 20000) return metadata;
@@ -104,10 +104,15 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
   if (catalog) rewriter.on("body",{element(element){
     element.append('<script type="application/json" id="store-catalog">' + catalog.json + '</script>', {html:true});
   }});
-  if (brand) rewriter.on("title",{element(element){ element.setInnerContent(brand.title); }});
-  if (brand?.icon && brand.icon !== defaultFavicon) rewriter.on('link[rel="apple-touch-icon"]',{element(element){ element.setAttribute("href", brand.icon); }});
-  if (brand?.icon) rewriter.on('link[rel="icon"]',{element(element){ element.setAttribute("href", brand.icon); }});
-  const response = rewriter.on("head",{element(element){
+  if (brand?.icon) {
+    for (const rel of ['icon', 'apple-touch-icon']) {
+      rewriter.on('link[rel="' + rel + '"]', {element(link) { syncIconLink(link, brand.icon); }});
+    }
+  }
+  // Keep the charset, tab icons and title ahead of scripts and variable-length
+  // bootstrap data, including on cached catalog responses.
+  const response = rewriter.on("title",{element(element){
+    if (brand) element.setInnerContent(brand.title);
     let tags = '<link rel="preconnect" crossorigin href="'+origin+'">';
     if (guest && brand?.theme && Date.now() - brand.updated < 20000) {
       tags += '<script type="application/json" id="store-schedule">' +
@@ -123,7 +128,7 @@ export async function brandDocument(request,env,ctx,origin,publishableKey,readJs
       tags += '<script type="application/json" id="store-home-bootstrap">' +
         JSON.stringify(brand.home).replace(/</g, '\\u003c') + '</script>';
     }
-    element.prepend(tags,{html:true});
+    element.after(tags,{html:true});
   }}).transform(asset);
   response.headers.set("Strict-Transport-Security", "max-age=2592000");
   if (catalog) response.headers.append("Server-Timing", 'store_catalog;desc="inline"');

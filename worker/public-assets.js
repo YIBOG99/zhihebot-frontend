@@ -6,7 +6,11 @@ export function publicAssetType(path) {
   if (/^\/catalog-preview\/[a-f0-9]{24}(?:-320|-640)?\.webp$/.test(path) ||
       path === '/brand-shop-192.webp' || path === '/visuals/event-horizon.webp') return /^image\/webp$/;
   if (path === '/brand-logo.svg' || path === '/visuals/day-orbits.svg') return /^image\/svg\+xml$/;
-  if (['/whale-tab-v1.png','/favicon-whale-v2.png','/apple-touch-icon.png','/apple-touch-icon-180x180.png','/apple-touch-icon-precomposed.png','/apple-touch-icon-180x180-precomposed.png'].includes(path)) return /^image\/png$/;
+  if ([
+    '/favicon-48x48.png', '/whale-tab-v1.png', '/favicon-whale-v2.png',
+    '/apple-touch-icon.png', '/apple-touch-icon-180x180.png',
+    '/apple-touch-icon-precomposed.png', '/apple-touch-icon-180x180-precomposed.png'
+  ].includes(path)) return /^image\/png$/;
   if (path === '/favicon.ico') return /^image\/(?:x-icon|vnd\.microsoft\.icon)$/;
 }
 

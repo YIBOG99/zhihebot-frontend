@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useSiteSettings } from '@/lib/queries';
-import { brandIconUrl, defaultBrowserTitle } from '@/lib/branding';
+import { brandIconUrl, defaultBrowserTitle, syncIconLink } from '@/lib/branding';
 
 export function FaviconSync() {
   const { data: settings } = useSiteSettings();
@@ -8,17 +8,15 @@ export function FaviconSync() {
 
   useEffect(() => {
     if (!settings) return;
-    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!icon) {
-      icon = document.createElement('link');
-      icon.rel = 'icon';
-      document.head.appendChild(icon);
+    const icon = brandIconUrl(brand ?? {});
+    for (const rel of ['icon', 'apple-touch-icon']) {
+      const link = document.head.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`) ?? document.createElement('link');
+      if (!link.isConnected) link.rel = rel;
+      syncIconLink(link, icon);
+      if (!link.isConnected) document.head.appendChild(link);
     }
-    const href = brandIconUrl(brand ?? {});
-    if (icon.href !== href) icon.href = href;
-    const touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
-    if (touch) touch.href = href === brandIconUrl({}) ? "/apple-touch-icon-180x180.png" : href;
-    document.title = brand?.browser_title?.trim() || defaultBrowserTitle;
+    const title = brand?.browser_title?.trim() || defaultBrowserTitle;
+    if (document.title !== title) document.title = title;
   }, [brand, settings]);
 
   return null;
