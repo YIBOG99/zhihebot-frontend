@@ -222,7 +222,7 @@ function PurchaseActions({ productId, quantity, hasDetails }: {
       <div className="mt-4 text-sm leading-relaxed text-muted-foreground">
         {showHint && (
           <p id="terms-hint" role="alert" className="mb-2 text-sm font-medium text-amber-300">
-            请先勾选下方确认框，同意商品规则和条款后再下单。
+            请先阅读全部规则与条款，勾选下方确认框后再下单。
           </p>
         )}
         <label className="flex cursor-pointer items-start gap-2">
@@ -233,12 +233,12 @@ function PurchaseActions({ productId, quantity, hasDetails }: {
               setShowHint(false);
             }}
             className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-primary" />
-          <span>我已阅读并同意商品详情中的全部规则和条款</span>
+          <span>我已阅读并同意本商品的全部规则与条款</span>
         </label>
         {hasDetails && (
           <button type="button" className="ml-7 py-1 text-primary underline underline-offset-4"
             onClick={() => document.getElementById('product-terms')?.scrollIntoView({ block: 'start' })}>
-            查看商品详情
+            查看全部规则与条款
           </button>
         )}
       </div>
