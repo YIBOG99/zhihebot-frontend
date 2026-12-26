@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { storefrontPublic, cachedHomeCatalog } from './storefront-public.js';
 import { earlyReads } from './brand-document.js';
 import previews from '../src/lib/catalog-previews.json' with { type: 'json' };
+
+test('every product preview includes full, list and thumbnail WebP assets', () => {
+  for (const [source, { src, width, height }] of Object.entries(previews)) {
+    assert.match(src, /^\/catalog-preview\/[a-f0-9]{24}\.webp$/);
+    assert.ok(width > 640 && height > 0, source);
+    for (const suffix of ['-320', '-640', '']) {
+      const path = src.replace('.webp', suffix + '.webp');
+      const bytes = readFileSync(new URL('../public' + path, import.meta.url));
+      assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', path);
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', path);
+      assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, path);
+    }
+  }
+});
 
 test('catalog freshness is independent of browser and CDN TTL overrides', async t => {
   const original = globalThis.caches;

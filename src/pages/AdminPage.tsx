@@ -1,7 +1,7 @@
 import { adminOrderFilter, orderContains } from '@/lib/admin-order-search';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ThemeSettings } from '@/components/admin/ThemeSettings';
-import { productCover, productCoverSet, recoverProductCover } from '@/lib/product-cover';
+import { ProductThumbnail } from '@/components/ProductThumbnail';
 import { SkuOptimizationPanel } from '@/components/admin/SkuOptimizationPanel';
 import { DeviceBlockPanel } from '@/components/admin/DeviceBlockPanel';
 import { CustomerRelationsPanel, IpBlockPanel, ReconciliationPanel } from '@/components/admin/CustomerSecurityPanels';
@@ -1101,8 +1101,8 @@ function ProductsTab() {
         {group.products.map((p) => (
           <li key={p.id} className="admin-product-row flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="flex min-w-0 items-center gap-3">
-              {p.cover_url && <img src={productCover(p.cover_url)} srcSet={productCoverSet(p.cover_url)} sizes="64px" alt=""
-                onError={e => recoverProductCover(e.currentTarget, p.cover_url)} loading="lazy" decoding="async" className="h-10 w-16 shrink-0 rounded-lg object-cover" />}
+              {p.cover_url && <ProductThumbnail source={p.cover_url} alt={p.title + '封面'} admin
+                className="h-16 w-16 shrink-0 rounded-lg bg-surface-2 object-contain" />}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{p.title}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground font-mono">{p.id} · ¥{formatYuan(p.price)}</p>

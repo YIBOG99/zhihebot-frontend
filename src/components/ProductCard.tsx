@@ -24,7 +24,7 @@ export function ProductCard({ product, metrics, priority = false }: { product: C
       className="product-card group min-w-0 flex flex-col overflow-hidden rounded-xl border border-border bg-card/80 backdrop-blur-sm">
       {/* Cover */}
       <div className="product-card-media relative overflow-hidden bg-surface-2">
-        <img {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url)}
+        <img key={product.cover_url} {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url)}
           sizes={`${priority ? '' : 'auto, '}(max-width: 639px) 92vw, (max-width: 1023px) 48vw, (max-width: 1280px) 32vw, 405px`} alt=""
           onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)}
           onLoad={priority ? () => performance.mark('store:first-product-image') : undefined}

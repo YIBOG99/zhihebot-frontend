@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Coins, Loader2 } from 'lucide-react';
 import { useProducts, useSiteSettings } from '@/lib/queries';
 import { formatYuan } from '@/lib/utils';
+import { ProductThumbnail } from '@/components/ProductThumbnail';
 
 /** products.commission JSONB 形状（与计佣引擎 process_order_commission 的解析口径一致） */
 interface CommissionCfg {
@@ -80,8 +81,8 @@ export function CommissionProductList() {
                 className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2 transition-colors hover:border-primary/40">
                 <div className="flex min-w-0 items-center gap-2.5">
                   {r.coverUrl ? (
-                    <img src={r.coverUrl} alt={r.title} loading="lazy"
-                      className="h-10 w-10 shrink-0 rounded-md border border-border object-cover" />
+                    <ProductThumbnail source={r.coverUrl} alt={r.title}
+                      className="h-10 w-10 shrink-0 rounded-md border border-border object-contain" />
                   ) : (
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 text-muted-foreground">
                       <Coins size={15} />

@@ -29,9 +29,39 @@ export function productCoverSet(source: string | null | undefined, full = false)
   return full ? `${thumbnails}, ${image.src} ${image.width}w` : thumbnails;
 }
 
-export function recoverProductCover(image: HTMLImageElement, source: string | null | undefined) {
-  image.removeAttribute('srcset');
-  const current = image.getAttribute('src');
-  if (current && source && current !== source && current !== PRODUCT_PLACEHOLDER) image.src = source;
-  else if (current !== PRODUCT_PLACEHOLDER) image.src = PRODUCT_PLACEHOLDER;
+/** A -cover file is published only after its small companion was uploaded. */
+export function productThumbnail(source: string) {
+  const preview = localPreview(source);
+  if (preview) return preview.src.replace(/\.webp$/, '-320.webp');
+  const uploaded = /^(https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/product-images\/products\/\d+-[a-z0-9]+)-cover-(webp|png)\.\w+$/;
+  return source.replace(uploaded, '$1-320.$2');
+}
+
+// Try another local resolution before going back to a potentially retired host.
+// Do not turn a failed admin preview into an apparently valid default cover.
+export function recoverProductCover(image: HTMLImageElement, source: string | null | undefined, admin = false) {
+  const preview = localPreview(source);
+  const current = image.currentSrc || image.src;
+  const alternatives = new Set<string>();
+  if (preview) {
+    alternatives.add(preview.src);
+    alternatives.add(preview.src.replace(/\.webp$/, '-640.webp'));
+    alternatives.add(preview.src.replace(/\.webp$/, '-320.webp'));
+  }
+  if (source) alternatives.add(source);
+  if (!admin) alternatives.add(PRODUCT_PLACEHOLDER);
+  const first = image.dataset.initialCover ??= current;
+  let index = 0;
+  for (const url of alternatives) {
+    if (++index <= Number(image.dataset.coverAttempt || 0)) continue;
+    let resolved: URL;
+    try { resolved = new URL(url, document.baseURI); } catch { continue; }
+    if (resolved.href === first || resolved.href === current) continue;
+    if (preview && url === source && resolved.origin === location.origin && resolved.pathname === preview.src) continue;
+    image.dataset.coverAttempt = String(index);
+    image.removeAttribute('srcset');
+    image.src = url;
+    return true;
+  }
+  return false;
 }

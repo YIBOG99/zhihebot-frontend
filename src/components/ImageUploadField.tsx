@@ -4,6 +4,7 @@ import { ImagePlus, Loader2, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import { PRODUCT_IMAGE_BUCKET_NAME } from '@/lib/queries';
+import { ProductThumbnail } from '@/components/ProductThumbnail';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -62,7 +63,20 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
         }
         const filenameExtension = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
         const ext = image !== file ? (image.type === 'image/webp' ? 'webp' : 'png') : filenameExtension;
-        const path = `${product || purpose === 'brand' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const stem = `${product || purpose === 'brand' ? 'products' : 'announcement'}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        let path = `${stem}.${ext}`;
+        if (purpose === 'cover' && image.size > 80_000 && ['image/png', 'image/jpeg', 'image/webp'].includes(image.type)) {
+          // A browser without WebP encoding support may return PNG. Use the
+          // actual MIME type and leave the full upload usable if resizing fails.
+          const thumb = await optimizeImage(image, 320).catch(() => null);
+          if (thumb && thumb.size < image.size && ['image/webp', 'image/png'].includes(thumb.type)) {
+            const format = thumb.type === 'image/webp' ? 'webp' : 'png';
+            const result = await supabase.storage.from(PRODUCT_IMAGE_BUCKET_NAME)
+              .upload(`${stem}-320.${format}`, await thumb.arrayBuffer(), { contentType: thumb.type, cacheControl: '31536000', upsert: false })
+              .catch(() => null);
+            if (result?.data) path = `${stem}-cover-${format}.${ext}`;
+          }
+        }
         const { data, error } = await supabase.storage
           .from(PRODUCT_IMAGE_BUCKET_NAME)
           .upload(path, await image.arrayBuffer(), { contentType: image.type, upsert: false,
@@ -85,7 +99,9 @@ export function ImageUploadField({ value, onChange, purpose = 'product', onUploa
         {/* 预览 */}
         <button type="button" onClick={pickFile} disabled={uploading}
           className="group relative h-[76px] w-[114px] shrink-0 overflow-hidden rounded-xl border border-border bg-input transition-colors hover:border-primary/60">
-          {value ? (
+          {value && purpose === 'cover' ? (
+            <ProductThumbnail admin source={value} alt="商品封面预览" className="h-full w-full object-contain" />
+          ) : value ? (
             <img src={value} alt={purpose === 'qr' ? '二维码预览' : '图片预览'} className={`h-full w-full ${product ? 'object-cover' : 'object-contain'}`}
               onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0.25'; }} />
           ) : (

@@ -34,7 +34,7 @@ export function ClauseBlocks({ product }: { product: Product }) {
               {blocks.map(({ kind, value }, index) => kind === 'text'
                 ? <p key={index} className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">{value}</p>
                 : <figure key={index} className="product-media">
-                  <img {...productImageSize(value)} src={productCover(value)} srcSet={productCoverSet(value, true)}
+                  <img key={value} {...productImageSize(value)} src={productCover(value)} srcSet={productCoverSet(value, true)}
                     sizes="auto, (max-width: 1023px) 92vw, 594px" onError={event => recoverProductCover(event.currentTarget, value)}
                     alt={`${product[titleKey] || '商品说明'}图片 ${index + 1}`} loading="lazy" decoding="async" className="block h-auto max-w-full" />
                 </figure>)}

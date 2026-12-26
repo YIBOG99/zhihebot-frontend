@@ -70,7 +70,7 @@ export function ProductDetailPage() {
         <div className="product-detail-grid grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-7">
           <div className="min-w-0">
             <div className="product-media product-cover">
-              <img {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url, true)}
+              <img key={product.cover_url} {...productImageSize(product.cover_url)} src={productCover(product.cover_url)} srcSet={productCoverSet(product.cover_url, true)}
                 sizes="(max-width: 1023px) 92vw, (max-width: 1280px) 48vw, 594px" alt={product.title} fetchPriority="high" decoding="async" className="block h-auto max-w-full"
                 onLoad={() => performance.mark('store:detail-image')}
                 onError={(event) => recoverProductCover(event.currentTarget, product.cover_url)} />
