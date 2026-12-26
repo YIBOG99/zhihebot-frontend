@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/supabase/client';
 import type { OrderRow } from '@/lib/types';
+import { SavedUsdtReceipt, UsdtTextDelivery } from './UsdtTextDelivery';
 
 export function OrderCustomerActions({ order, reload }: { order: OrderRow; reload: () => Promise<void> }) {
-  const [action, setAction] = useState<'delivery' | 'message'>();
+  const [action, setAction] = useState<'delivery' | 'message' | 'usdt' | 'receipt'>();
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
   const [reference, setReference] = useState('');
@@ -12,9 +13,12 @@ export function OrderCustomerActions({ order, reload }: { order: OrderRow; reloa
   const [confirmed, setConfirmed] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [checkNote, setCheckNote] = useState('');
-  const manuallyVerifiable = ((order.status === 'pending_payment' || order.status === 'pay_processing') && order.payment_status === 'pending') ||
-    (order.payment_method === 'wechat_backup' && order.status === 'closed' && order.close_reason === 'timeout_auto' && order.payment_status === 'cancelled');
-  const manual = manuallyVerifiable && !order.is_recharge &&
+  const pending = (order.status === 'pending_payment' || order.status === 'pay_processing') && order.payment_status === 'pending';
+  const timedOut = order.status === 'closed' && order.close_reason === 'timeout_auto' && order.payment_status === 'cancelled';
+  const usdt = order.payment_method === 'usdt' && !order.is_recharge && (pending || timedOut) &&
+    !order.payment_ref && !order.paid_at && !order.delivery_text && !order.card_secret;
+  const hasReceipt = order.status === 'completed' && order.payment_method === 'usdt' && order.payment_audit_source === 'admin_verified';
+  const manual = (pending || (order.payment_method === 'wechat_backup' && timedOut)) && !order.is_recharge &&
     !!order.payment_method && !['usdt', 'balance'].includes(order.payment_method);
   const providerOrder = order.zpay_transactions?.provider_order_no;
 
@@ -75,16 +79,22 @@ export function OrderCustomerActions({ order, reload }: { order: OrderRow; reloa
   return (
     <div className="mt-3 space-y-2">
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={(!canDeliver && !manual) || saving}
-          onClick={() => { setAction('delivery'); setBody(''); setConfirmed(false); }}
+        <button type="button" disabled={(!canDeliver && !manual && !usdt) || saving}
+          onClick={() => { setAction(usdt ? 'usdt' : 'delivery'); setBody(''); setConfirmed(false); }}
           className="rounded-lg border border-border px-3 py-1.5 text-xs disabled:opacity-40">文本发货</button>
+        {hasReceipt && <button type="button" aria-expanded={action === 'receipt'}
+          onClick={() => setAction(action === 'receipt' ? undefined : 'receipt')}
+          className="rounded-lg border border-border px-3 py-1.5 text-xs">{action === 'receipt' ? '收起' : '查看'}核账记录</button>}
         <button type="button" disabled={saving} onClick={() => { setAction('message'); setBody(''); }}
           className="rounded-lg border border-border px-3 py-1.5 text-xs disabled:opacity-40">给客户留言</button>
         {providerOrder && manual && <button type="button" disabled={rechecking || saving} onClick={() => void reconcile()}
           className="rounded-lg border border-border px-3 py-1.5 text-xs">{rechecking ? '查账中…' : '主动核账'}</button>}
       </div>
       {checkNote && <p role="status" className="text-xs text-muted-foreground">{checkNote}</p>}
-      {action && <form onSubmit={(event) => void submit(event)} className="space-y-2 rounded-lg border border-border p-3">
+      {action === 'receipt' && hasReceipt && <SavedUsdtReceipt orderId={order.id} />}
+      {action === 'usdt' && usdt && <UsdtTextDelivery order={order} saving={saving} setSaving={setSaving}
+        close={() => setAction(undefined)} reload={reload} />}
+      {(delivery || action === 'message') && <form onSubmit={(event) => void submit(event)} className="space-y-2 rounded-lg border border-border p-3">
         {delivery && manual && <fieldset className="space-y-2">
           <legend className="text-sm font-semibold">人工确认到账</legend>
           <p className="text-xs text-muted-foreground">请在收款商户后台核对实收记录。填入 ZPAY 交易号也可点击上方「主动核账」。</p>

@@ -43,38 +43,59 @@ export async function walletHex(network,address) {
   return checksum.slice(0,4).every((v,i)=>v===parseInt(raw.slice(42+2*i,44+2*i),16)) ? raw.slice(2,42) : null;
 }
 
-export function transfersTo(log,network,units,recipientHex=usdtNetworks[network].recipientHex) {
+function creditUnits(log,network,recipientHex) {
   const {contract}=usdtNetworks[network];
   const topic=hex(log?.topics?.[2]);
   const amount=hex(log?.data);
   return log?.removed!==true && hex(log?.address)===hex(contract) &&
     hex(log?.topics?.[0])===transfer && /^0{24}[a-f0-9]{40}$/.test(topic) && topic.slice(-40)===recipientHex &&
-    /^[a-f0-9]{64}$/.test(amount) && BigInt("0x"+amount)===BigInt(units);
+    /^[a-f0-9]{64}$/.test(amount) ? BigInt("0x"+amount) : null;
 }
 
-export async function verifyUsdtTransfer(readJson,quote,txid) {
+export function transfersTo(log,network,units,recipientHex=usdtNetworks[network].recipientHex) {
+  return creditUnits(log,network,recipientHex)===BigInt(units);
+}
+
+async function confirmedCredits(readJson,quote,txid) {
   const target=await walletHex(quote.network,quote.recipient);
   if(!target || !txHash.test(txid))return null;
-  let mined;
+  let mined, logs;
   if(quote.network==="polygon"){
     const [receipt,finalized]=await Promise.all([
       rpc(readJson,"eth_getTransactionReceipt",["0x"+txid]),
       rpc(readJson,"eth_getBlockByNumber",["finalized",false]),
     ]);
     if(!receipt || !finalized || hex(receipt.transactionHash)!==txid || receipt.status!=="0x1" ||
-      !receipt.blockNumber || !finalized.number || BigInt(receipt.blockNumber)>BigInt(finalized.number) ||
-      !receipt.logs?.some(log=>transfersTo(log,quote.network,quote.amount_units,target)))return null;
+      !receipt.blockNumber || !finalized.number || BigInt(receipt.blockNumber)>BigInt(finalized.number))return null;
+    logs=receipt.logs;
     const block=await rpc(readJson,"eth_getBlockByHash",[receipt.blockHash,false]);
     if(!block || block.hash!==receipt.blockHash || !block.timestamp)return null;
     mined=Number(BigInt(block.timestamp))*1000;
   }else{
     const result=await chainJson(readJson,tron+"/walletsolidity/gettransactioninfobyid",{value:txid});
-    if(hex(result?.id)!==txid || result.receipt?.result!=="SUCCESS" ||
-      !result.log?.some(log=>transfersTo(log,quote.network,quote.amount_units,target)))return null;
+    if(hex(result?.id)!==txid || result.receipt?.result!=="SUCCESS")return null;
+    logs=result.log;
     mined=Number(result.blockTimeStamp);
   }
-  if(!Number.isFinite(mined) || mined<Math.floor(Date.parse(quote.created_at)/1000)*1000 || mined>Date.parse(quote.expires_at))return null;
-  return new Date(mined).toISOString();
+  if(!Array.isArray(logs) || !Number.isFinite(mined) ||
+    !(mined>=Math.floor(Date.parse(quote.created_at)/1000)*1000 && mined<=Date.parse(quote.expires_at)))return null;
+  const credits=logs.map(log=>creditUnits(log,quote.network,target)).filter(n=>n!==null && n>0n);
+  return {mined:new Date(mined).toISOString(),credits};
+}
+
+export async function verifyUsdtTransfer(readJson,quote,txid) {
+  const receipt=await confirmedCredits(readJson,quote,txid);
+  return receipt?.credits.includes(BigInt(quote.amount_units)) ? receipt.mined : null;
+}
+
+// Only the admin flow can consider a mismatch. A batch paying the same
+// destination multiple times is ambiguous and cannot be manually assigned.
+export async function reviewUsdtTransfer(readJson,quote,txid) {
+  const receipt=await confirmedCredits(readJson,quote,txid);
+  if(receipt?.credits.length!==1 || !Number.isSafeInteger(quote.amount_units))return null;
+  const received=Number(receipt.credits[0]);
+  if(!Number.isSafeInteger(received))return null;
+  return {txid,received_units:received,difference_units:quote.amount_units-received,mined_at:receipt.mined};
 }
 
 export async function usdtRate(env,readJson) {

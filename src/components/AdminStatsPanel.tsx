@@ -22,7 +22,7 @@ export function StatsBoard({ data }: { data: DashboardData }) {
   const today = data.today ?? {};
   const cards = [
     { label: '今日订单', value: String(today.order_count ?? 0), sub: `累计 ${data.total_orders} 单`, icon: Receipt, color: 'text-info' },
-    { label: '今日收款', value: fmtMoney(Number(today.revenue ?? 0)), sub: '已完成订单口径', icon: Banknote, color: 'text-primary' },
+    { label: '今日收款', value: fmtMoney(Number(today.revenue ?? 0)), sub: '按已收款订单金额统计', icon: Banknote, color: 'text-primary' },
     { label: '累计收款', value: fmtMoney(Number(data.total_revenue ?? 0)), sub: '全部成交金额', icon: TrendingUp, color: 'text-success' },
     { label: '今日日活', value: String(today.visits ?? 0), sub: `登录用户 ${today.login_users ?? 0}`, icon: Users, color: 'text-foreground' },
     { label: '近 7 日日活', value: String(data.week_visits ?? 0), sub: '独立访客合计', icon: Activity, color: 'text-foreground' },

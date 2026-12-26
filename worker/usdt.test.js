@@ -87,3 +87,67 @@ test("wallet rotation validates checksums and preserves the quote destination",a
   event.topics[2]=old.slice(2).padStart(64,"0");
   assert.equal(await verifyUsdtTransfer(response,quote,txid),new Date(time).toISOString());
 });
+
+test("a fee deduction is visible for review but cannot authorize automatic payment", async () => {
+  const { reviewUsdtTransfer, recordUsdt } = await import("./usdt.js");
+  const quote={network:"tron",recipient:usdtNetworks.tron.recipient,amount_units:units+1500000,
+    created_at:new Date(time-5000).toISOString(),expires_at:new Date(time+5000).toISOString()};
+  const data={id:txid,receipt:{result:"SUCCESS"},log:[log("tron")],blockTimeStamp:time};
+  const chain=async()=>({ok:true,data});
+  assert.equal(await recordUsdt(()=>assert.fail("must not auto-confirm"),chain,quote,txid),false);
+  assert.deepEqual(await reviewUsdtTransfer(chain,quote,txid),{
+    txid,received_units:units,difference_units:1500000,mined_at:new Date(time).toISOString(),
+  });
+  for(const logs of [[],[log("tron"),log("tron")],[{...log("tron"),data:"0".repeat(64)}],
+    [{...log("tron"),address:"0".repeat(40)}],[{...log("tron"),removed:true}]]){
+    data.log=logs;
+    assert.equal(await reviewUsdtTransfer(chain,quote,txid),null);
+  }
+  data.log=[log("tron")];
+  data.blockTimeStamp=time+5001;
+  assert.equal(await reviewUsdtTransfer(chain,quote,txid),null);
+});
+
+test("admin delivery authenticates, previews without writing and rechecks the transfer on submit",async t=>{
+  const {default:worker}=await import("./index.js");
+  const order="ZH20261223ABCDEF";
+  const origin="https://store.test";
+  const quote={network:"tron",recipient:usdtNetworks.tron.recipient,amount_units:units+1500000,
+    amount_cny:90,created_at:new Date(time-5000).toISOString(),expires_at:new Date(time+5000).toISOString()};
+  const transfer={id:txid,receipt:{result:"SUCCESS"},log:[log("tron")],blockTimeStamp:time};
+  let admin=false;
+  const writes=[];
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    if(url.endsWith("/auth/v1/user"))return Response.json({id:"operator"});
+    if(url.includes("/user_roles?"))return Response.json(admin?[{role:"admin"}]:[]);
+    if(url.endsWith("/worker_site_denied"))return Response.json(false);
+    if(url.endsWith("/worker_admin_usdt_receipt"))return Response.json(quote);
+    if(url.endsWith("/walletsolidity/gettransactioninfobyid"))return Response.json(transfer);
+    if(url.endsWith("/worker_admin_usdt_text_delivery")){
+      writes.push(JSON.parse(options.body));
+      return Response.json("delivered");
+    }
+    throw new Error("unexpected request");
+  });
+  const post=(path,fields,source=origin)=>worker.fetch(new Request(origin+"/api/zpay/admin/usdt/"+path,{
+    method:"POST",headers:{Origin:source,Authorization:"Bearer fixture","Content-Type":"application/json"},
+    body:JSON.stringify({order,txid:"0x"+txid,...fields}),
+  }),{SUPABASE_SERVICE_ROLE_KEY:"fixture"},{});
+  assert.equal((await post("receipt",{})).status,403);
+  admin=true;
+  assert.equal((await post("deliver",{},"https://other.test")).status,403);
+  const preview=await (await post("receipt",{})).json();
+  assert.equal(preview.received_units,units);
+  assert.equal(preview.difference_units,1500000);
+  const payload={...preview,body:"  sample  ",confirmed:true,_actor:"untrusted"};
+  assert.equal((await post("deliver",{...payload,confirmed:false})).status,400);
+  assert.equal((await post("deliver",{...payload,received_units:units+1})).status,409);
+  assert.equal((await post("deliver",{...payload,amount_cny:1})).status,409);
+  transfer.receipt.result="FAILED";
+  assert.equal((await post("deliver",payload)).status,422);
+  assert.equal(writes.length,0);
+  transfer.receipt.result="SUCCESS";
+  assert.deepEqual(await (await post("deliver",payload)).json(),{delivered:true});
+  assert.deepEqual(writes,[{_actor:"operator",_order:order,_body:"sample",_network:"tron",_recipient:quote.recipient,
+    _txid:txid,_quoted_units:quote.amount_units,_amount_cny:90,_received_units:units,_mined:new Date(time).toISOString()}]);
+});

@@ -743,7 +743,7 @@ function OrdersTab() {
                       <p className="mt-1.5 text-[11px]"><PayCountdownBar compact expiresAt={o.expires_at} /></p>
                     )}
                     {isPaymentConfirmed(o) && (o.confirmed_at || o.paid_at) && (
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">到账时间 {orderDate.format(new Date(o.confirmed_at || o.paid_at!))}</p>
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">{o.payment_audit_source === 'admin_verified' ? '人工入账时间' : '到账时间'} {orderDate.format(new Date(o.confirmed_at || o.paid_at!))}</p>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

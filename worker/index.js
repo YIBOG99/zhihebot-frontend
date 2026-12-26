@@ -1,6 +1,6 @@
 import { answerStoreQuestion } from "./store-assistant.js";
 import { readChpayKey, verifyChpayMerchant } from "./chpay.js";
-import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
+import { walletHex, checkUsdtSources, usdtConfiguration, recordUsdt, reviewUsdtTransfer, sweepUsdt, txHash, usdtNetworks, usdtRate } from "./usdt.js";
 import { deviceDigest, purchaseDevice } from "./device-fingerprint.js";
 import { brandDocument, readBrand, safariHomeRedirect } from "./brand-document.js";
 import { publicAsset, publicAssetType } from "./public-assets.js";
@@ -241,6 +241,48 @@ async function createOrder(request,env,ctx) {
  }
 }
 
+async function adminUsdtDelivery(request,env,deliver) {
+ if(request.method!=="POST" || request.headers.get("Origin")!==new URL(request.url).origin)
+   return json({message:"请求方式或来源无效"},403);
+ try{
+  const actor=await userId(request);
+  if(!actor || await isAdmin(request)!=="OK")return json({message:"请重新登录管理员账户"},403);
+  const input=await readBody(request,deliver ? 30000 : 800);
+  const order=input?.order;
+  const txid=typeof input?.txid==="string" ? input.txid.trim().toLowerCase().replace(/^0x/,"") : "";
+  const body=typeof input?.body==="string" ? input.body.trim() : "";
+  if(typeof order!=="string" || !/^ZH[0-9]{8}[A-Z0-9]{6}$/.test(order) ||
+    ((deliver || input.txid!=null) && !txHash.test(txid)))return json({message:"请检查订单号和交易哈希"},400);
+  if(deliver && (input.confirmed!==true || !body || body.length>6000))
+    return json({message:"请确认到账并填写发货内容"},400);
+  const db=database(env);
+  const quote=await db("rpc/worker_admin_usdt_receipt",{_actor:actor,_order:order});
+  if(!quote)return json({message:"没有可核对的报价或订单状态已变更，请刷新订单"},409);
+  if(!txid)return json(quote);
+
+  // Re-read the chain on confirmation. Never trust a browser-supplied amount.
+  const receipt=quote.checked_at ? quote : await reviewUsdtTransfer(readJson,quote,txid);
+  if(!receipt || receipt.txid!==txid)
+    return json({message:"未找到这笔订单支付时段内唯一且已确认的 USDT 入账，请检查网络、收款地址和交易哈希"},422);
+  if(!deliver)return json({...quote,...receipt});
+  if(input.received_units!==receipt.received_units || input.amount_units!==quote.amount_units ||
+    input.amount_cny!==quote.amount_cny || input.network!==quote.network || input.recipient!==quote.recipient)
+    return json({message:"核对信息已变化，请重新查验交易"},409);
+  const result=await db("rpc/worker_admin_usdt_text_delivery",{
+    _actor:actor,_order:order,_body:body,_txid:txid,_network:quote.network,_recipient:quote.recipient,
+    _amount_cny:quote.amount_cny,_quoted_units:quote.amount_units,_received_units:receipt.received_units,
+    _mined:receipt.mined_at,
+  });
+  if(result==="delivered")return json({delivered:true});
+  return json({message:result==="claimed" ? "这笔转账已入账，不能重复使用" :
+    result==="conflict" ? "这笔转账匹配另一笔订单的应收金额，请核对订单归属" :
+    "订单状态或收款记录有变化，请刷新后核对"},409);
+ }catch(error){
+  if(error instanceof SyntaxError || error instanceof RangeError)return json({message:"请求格式有误"},400);
+  return json({message:deliver ? "暂时无法确认发货结果，请先刷新订单核对状态" : "暂时无法查询到账记录，请稍后再试"},503);
+ }
+}
+
 async function handleUsdt(request,env,ctx) {
  if(request.method!=="POST" || request.headers.get("Origin")!==new URL(request.url).origin)
    return json({message:"请求方式或来源无效"},403);
@@ -353,6 +395,8 @@ export default {
   }
   const operation=/^\/api\/zpay\/customer\/(lookup|cancel|recharge|balance|orders|wechat-backup)$/.exec(path)?.[1];
   if(operation)return customerOperation(request,env,operation);
+  if(path==="/api/zpay/admin/usdt/receipt" || path==="/api/zpay/admin/usdt/deliver")
+    return adminUsdtDelivery(request,env,path.endsWith("/deliver"));
   if(path==="/api/zpay/usdt/config" || path==="/api/zpay/admin/usdt/wallet"){
    const write=path.endsWith("/wallet");
    if(request.method!==(write?"POST":"GET"))return json({message:"请求方式无效"},405);
